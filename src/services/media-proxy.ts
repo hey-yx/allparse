@@ -76,6 +76,19 @@ export function allowedHosts(): string[] {
  *  与 fetchUpstream 的代理注入共用判据——新平台 CDN 若加 IP 校验，改这一处即全链路同步。 */
 const IP_BOUND_HOSTS = ['googlevideo.com'];
 
+/** 直链必须带 Referer + 浏览器 UA 才不 403 的 CDN 域（实测 2026-12-10：bilivideo 无 Referer/无 UA 一律 403）。
+ *  客户端拿裸直链下不动，配了 PROXY_SECRET 时同样改写成 /media 链接，由服务端补请求头。 */
+const REFERER_GATED_HOSTS = ['bilivideo.com', 'bilivideo.cn'];
+
+function needsRelay(rawUrl: string): boolean {
+  if (isIpBoundUrl(rawUrl)) return true;
+  try {
+    return REFERER_GATED_HOSTS.some((d) => hostMatches(new URL(rawUrl).hostname, d));
+  } catch {
+    return false;
+  }
+}
+
 function isIpBoundUrl(rawUrl: string): boolean {
   try {
     return IP_BOUND_HOSTS.some((d) => hostMatches(new URL(rawUrl).hostname, d));
@@ -201,7 +214,7 @@ export function signIpBoundLinks(
     ...(a.backups ? { backups: [...a.backups] } : {}),
   }));
   const hasIpBound = assets.some((a) =>
-    assetLinkFields(a).some((f) => (f.get() ? isIpBoundUrl(f.get()!) : false)),
+    assetLinkFields(a).some((f) => (f.get() ? needsRelay(f.get()!) : false)),
   );
   if (!hasIpBound) return result;
 
@@ -210,7 +223,7 @@ export function signIpBoundLinks(
     let assetExp = Number.POSITIVE_INFINITY;
     for (const f of assetLinkFields(a)) {
       const u = f.get();
-      if (!u || !isIpBoundUrl(u)) continue;
+      if (!u || !needsRelay(u)) continue;
       const { exp, sig } = signMediaUrl(u, nowSec);
       const q = new URLSearchParams({
         u: Buffer.from(u).toString('base64url'),

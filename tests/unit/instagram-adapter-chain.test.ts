@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import { instagramAdapter } from '@/platforms/instagram/adapter';
+import { fetchViaGraphql, instagramAdapter } from '@/platforms/instagram/adapter';
 import { metrics } from '@/infra/metrics';
 import { resetChannelPolicyForTests } from '@/infra/channel-policy';
 import { AppError } from '@/core/errors';
@@ -96,15 +96,48 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+const embedHtml = (shortcode = 'Cxyz123') => {
+  const inner = JSON.stringify({
+    gql_data: {
+      shortcode_media: {
+        __typename: 'GraphVideo',
+        shortcode,
+        is_video: true,
+        video_url: 'https://scontent.cdninstagram.com/v.mp4',
+      },
+    },
+  });
+  return `<html><script>{"contextJSON":${JSON.stringify(inner)}}</script></html>`;
+};
+
 describe('instagram fetch 链路（注入假 fetch）', () => {
-  test('缺 IG_GRAPHQL_DOC_ID：CONFIG_MISSING，零请求', async () => {
-    const upstream = stubDefault();
-    const err = await expectAppError(
-      instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx({ instagramDocId: undefined })),
-      'CONFIG_MISSING',
+  test('缺 IG_GRAPHQL_DOC_ID：直接走纯 HTTP embed 兜底（免浏览器免 doc_id）', async () => {
+    const upstream = stubFetch((call) => {
+      expect(call.url).toContain('/embed/captioned/');
+      expect(call.headers.get('sec-fetch-dest')).toBe('iframe');
+      return new Response(embedHtml('Cxyz123'), { status: 200 });
+    });
+    const raw = await instagramAdapter.fetch(
+      input('Cxyz123'),
+      reelUrl,
+      makeCtx({ instagramDocId: undefined }),
     );
-    expect(err.detail?.env).toBe('IG_GRAPHQL_DOC_ID');
-    expect(upstream.calls()).toHaveLength(0);
+    expect(upstream.calls()).toHaveLength(1);
+    expect(raw.via).toBe('html-embedded-json');
+    expect(raw.channel).toBe('http');
+  });
+
+  test('GraphQL 401 限流 → 自动降级纯 HTTP embed 成功', async () => {
+    const upstream = stubFetch((call) => {
+      if (call.url === IG_HOME) return csrfRes();
+      if (call.url === GRAPHQL_URL)
+        return gqlRes('{"message":"Please wait a few minutes","require_login":true}', 401);
+      return new Response(embedHtml('Cxyz123'), { status: 200 });
+    });
+    const raw = await instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx());
+    expect(upstream.calls()).toHaveLength(3);
+    expect(raw.via).toBe('html-embedded-json');
+    expect(raw.channel).toBe('http');
   });
 
   test('成功链路：首页取 csrftoken → GraphQL 成功，via=api 且 body 原样进载荷', async () => {
@@ -144,10 +177,7 @@ describe('instagram fetch 链路（注入假 fetch）', () => {
     stubFetch(() => {
       throw new TypeError('fetch failed');
     });
-    const err = await expectAppError(
-      instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx()),
-      'UPSTREAM_ERROR',
-    );
+    const err = await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'UPSTREAM_ERROR');
     expect(err.message).toContain('csrftoken');
     expect(err.detail?.cause).toContain('网络失败');
   });
@@ -156,7 +186,7 @@ describe('instagram fetch 链路（注入假 fetch）', () => {
     stubFetch(() => {
       throw new DOMException('The operation was aborted.', 'AbortError');
     });
-    await expectAppError(instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx()), 'UPSTREAM_ERROR');
+    await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'UPSTREAM_ERROR');
   });
 
   test('首页未发 csrftoken cookie：UPSTREAM_ERROR（疑似风控/登录墙），不再打 GraphQL', async () => {
@@ -165,10 +195,7 @@ describe('instagram fetch 链路（注入假 fetch）', () => {
         return new Response('', { status: 200, headers: [['set-cookie', 'mid=abc; Path=/']] });
       return gqlRes(JSON.stringify(reelFixture));
     });
-    const err = await expectAppError(
-      instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx()),
-      'UPSTREAM_ERROR',
-    );
+    const err = await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'UPSTREAM_ERROR');
     expect(err.message).toContain('csrftoken');
     expect(upstream.calls()).toHaveLength(1);
   });
@@ -178,29 +205,32 @@ describe('instagram fetch 链路（注入假 fetch）', () => {
       if (call.url === IG_HOME) return csrfRes();
       throw new TypeError('fetch failed');
     });
-    const err = await expectAppError(
-      instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx()),
-      'UPSTREAM_ERROR',
-    );
+    const err = await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'UPSTREAM_ERROR');
     expect(err.detail?.shortcode).toBe('Cxyz123');
     expect(upstream.calls()).toHaveLength(2);
   });
 
   test('GraphQL 429：RATE_LIMITED', async () => {
     stubFetch((call) => (call.url === IG_HOME ? csrfRes() : gqlRes('too many requests', 429)));
-    const err = await expectAppError(
-      instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx()),
-      'RATE_LIMITED',
-    );
+    const err = await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'RATE_LIMITED');
     expect(err.detail?.shortcode).toBe('Cxyz123');
+  });
+
+  test('GraphQL 401 "Please wait a few minutes"（出口 IP 软封）：RATE_LIMITED，不再误报 UPSTREAM_ERROR', async () => {
+    const body = '{"message":"Please wait a few minutes before you try again.","require_login":true}';
+    stubFetch((call) => (call.url === IG_HOME ? csrfRes() : gqlRes(body, 401)));
+    const err = await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'RATE_LIMITED');
+    expect(err.detail?.status).toBe(401);
+  });
+
+  test('GraphQL 401 其他（需登录）：RISK_CONTROL', async () => {
+    stubFetch((call) => (call.url === IG_HOME ? csrfRes() : gqlRes('{"require_login":true}', 401)));
+    await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'RISK_CONTROL');
   });
 
   test('GraphQL 5xx：UPSTREAM_ERROR，message 带 HTTP 状态且 body 截断 120 字符', async () => {
     stubFetch((call) => (call.url === IG_HOME ? csrfRes() : gqlRes('x'.repeat(200), 503)));
-    const err = await expectAppError(
-      instagramAdapter.fetch(input('Cxyz123'), reelUrl, makeCtx()),
-      'UPSTREAM_ERROR',
-    );
+    const err = await expectAppError(fetchViaGraphql(input('Cxyz123'), makeCtx()), 'UPSTREAM_ERROR');
     expect(err.message).toContain('HTTP 503');
     expect(err.detail?.body).toHaveLength(120);
   });

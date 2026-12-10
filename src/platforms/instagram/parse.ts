@@ -146,7 +146,101 @@ function splitTitle(text: string): { title: string; description: string } {
   return { title, description: text };
 }
 
+/** embed/captioned 页面里的 contextJSON.gql_data.shortcode_media */
+export interface EmbedShortcodeMedia {
+  __typename?: string;
+  shortcode?: string;
+  is_video?: boolean;
+  display_url?: string;
+  video_url?: string;
+  video_duration?: number;
+  dimensions?: { width?: number; height?: number };
+  owner?: { username?: string; id?: string; profile_pic_url?: string };
+  edge_media_to_caption?: { edges?: Array<{ node?: { text?: string } }> };
+  edge_sidecar_to_children?: { edges?: Array<{ node?: EmbedShortcodeMedia }> };
+}
+
+function embedNodeToAsset(node: EmbedShortcodeMedia, shortcode: string): MediaAsset {
+  if (node.is_video || node.__typename === 'GraphVideo') {
+    if (!node.video_url) {
+      throw new AppError('CONTENT_NOT_FOUND', 'Instagram embed 作品没有可用视频流', { shortcode });
+    }
+    // embed 的 dimensions 是封面/原图尺寸，不代表转码后 video_url 流的宽高，故不填 width/height 以免虚标
+    return {
+      type: 'video',
+      url: node.video_url,
+      ...(node.video_duration && node.video_duration > 0
+        ? { durationMs: Math.round(node.video_duration * 1000) }
+        : {}),
+      ...(node.display_url ? { coverUrl: node.display_url } : {}),
+      ...(urlExpiry(node.video_url) ? { expiresAt: urlExpiry(node.video_url) } : {}),
+    };
+  }
+  if (!node.display_url) {
+    throw new AppError('CONTENT_NOT_FOUND', 'Instagram embed 作品没有可用图片', { shortcode });
+  }
+  return {
+    type: 'image',
+    url: node.display_url,
+    width: node.dimensions?.width,
+    height: node.dimensions?.height,
+    ...(urlExpiry(node.display_url) ? { expiresAt: urlExpiry(node.display_url) } : {}),
+  };
+}
+
+function parseEmbedMedia(sm: EmbedShortcodeMedia, id: string, fetchedAt: number): ParseResult {
+  const captionText = sm.edge_media_to_caption?.edges?.[0]?.node?.text ?? '';
+  const { title, description } = splitTitle(captionText);
+  const children = (sm.edge_sidecar_to_children?.edges ?? [])
+    .map((e) => e.node)
+    .filter((n): n is EmbedShortcodeMedia => !!n);
+  const code = sm.shortcode ?? id;
+
+  let kind: ParseResult['kind'];
+  let assets: MediaAsset[];
+  if (children.length > 0) {
+    kind = 'album';
+    assets = children.map((c) => embedNodeToAsset(c, code));
+  } else if (sm.is_video || sm.__typename === 'GraphVideo') {
+    kind = 'video';
+    assets = [embedNodeToAsset(sm, code)];
+  } else {
+    kind = 'album';
+    assets = [embedNodeToAsset(sm, code)];
+  }
+
+  const expiresAt = assets
+    .map((a) => a.expiresAt)
+    .filter((t): t is number => t !== undefined)
+    .sort((a, b) => a - b)[0];
+
+  return {
+    platform: 'instagram',
+    id: code,
+    kind,
+    title: title || `Instagram ${code}`,
+    description: description || undefined,
+    tags: [...captionText.matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1]!).slice(0, 30),
+    author: {
+      name: sm.owner?.username ?? '',
+      avatar: sm.owner?.profile_pic_url,
+      id: sm.owner?.id,
+    },
+    assets,
+    expiresAt,
+    parsedAt: fetchedAt,
+    via: 'http',
+  } satisfies ParseResult;
+}
+
 export function parseInstagram(raw: RawPayload, input: { id: string }): ParseResult {
+  if (raw.via === 'html-embedded-json') {
+    const sm = raw.body as EmbedShortcodeMedia | null;
+    if (!sm || typeof sm !== 'object') {
+      throw new AppError('UPSTREAM_CHANGED', 'Instagram embed 载荷缺少 shortcode_media');
+    }
+    return parseEmbedMedia(sm, input.id, raw.fetchedAt);
+  }
   if (raw.via !== 'api') {
     throw new AppError('UPSTREAM_CHANGED', `Instagram 解析收到未知载荷类型: ${raw.via}`);
   }

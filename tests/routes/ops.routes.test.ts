@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { createApp } from '@/bootstrap/app';
 import { listAdapters, resetAdaptersForTests } from '@/platforms/registry';
+import pkg from '../../package.json';
 
 const app = createApp();
 
@@ -102,7 +103,7 @@ describe('ops 路由（/health /ready /platforms /metrics）', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { name: string; version: string; platforms: string[] };
     expect(body.name).toBe('allparse');
-    expect(typeof body.version).toBe('string');
+    expect(body.version).toBe(pkg.version);
     expect(Array.isArray(body.platforms)).toBe(true);
     expect(body.platforms.length).toBe(listAdapters().length);
   });

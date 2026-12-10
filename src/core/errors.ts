@@ -1,6 +1,9 @@
 /** 业务错误：code 是稳定枚举，httpStatus 由 error-handler 统一映射 */
 export type ErrorCode =
   | 'INVALID_URL'
+  | 'API_KEY_REQUIRED'
+  | 'API_KEY_INVALID'
+  | 'API_KEY_FORBIDDEN'
   | 'UNSUPPORTED_PLATFORM'
   | 'UNSUPPORTED_CONTENT'
   | 'CONTENT_NOT_FOUND'
@@ -19,6 +22,9 @@ export type ErrorCode =
 
 const HTTP_STATUS: Record<ErrorCode, number> = {
   INVALID_URL: 400,
+  API_KEY_REQUIRED: 401,
+  API_KEY_INVALID: 401,
+  API_KEY_FORBIDDEN: 403,
   UNSUPPORTED_PLATFORM: 422,
   UNSUPPORTED_CONTENT: 422,
   CONTENT_NOT_FOUND: 404,

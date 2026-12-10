@@ -85,43 +85,60 @@ function videoAsset(d: AwemeDetail): MediaAsset | null {
   if (!uri) return null;
 
   const variants: AssetVariant[] = [];
-  // bit_rate 是服务端给的转码档（1080/720/540…）
-  for (const g of v?.bit_rate ?? []) {
-    const u = firstUrl(g.play_addr);
-    if (!u) continue;
+  // bit_rate 是服务端给的转码档。play 接口只认 540p/720p/1080p 三档 ratio（实测 2026-12-10：
+  // ratio=1440p 与 4K 档的 gear 都只回 1920x1080），所以只收名字里带 540/720/1080 的档，
+  // 且按直链去重（同一 ratio 下 normal/low/adapt 多个 gear 共用一条 URL），优先 normal_*。
+  // 1440/4K 档不单列：它们只能经 origin 原片通道拿到。
+  const gears = [...(v?.bit_rate ?? [])].sort(
+    (x, y) => Number(y.gear_name?.startsWith('normal_')) - Number(x.gear_name?.startsWith('normal_')),
+  );
+  const seenUrl = new Set<string>();
+  for (const g of gears) {
+    if (!firstUrl(g.play_addr)) continue;
+    const tier = g.gear_name?.match(/_(540|720|1080)_/)?.[1];
+    if (!tier) continue;
+    const url = buildPlayUrl(uri, `${tier}p`);
+    if (seenUrl.has(url)) continue;
+    seenUrl.add(url);
     variants.push({
-      ratio: g.gear_name ?? 'unknown',
-      // gear_name 形如 normal_1080_0；直链统一换 play 形态（空 Referer 可下）
-      url: buildPlayUrl(uri, ratioFromGear(g.gear_name)),
+      ratio: g.gear_name!,
+      url,
       size: g.play_addr?.data_size,
       width: g.play_addr?.width,
       height: g.play_addr?.height,
       watermark: false,
     });
   }
-  // 原片通道（QuickTime 容器，27MB 级，实测可下）
-  variants.push({ ratio: 'origin', url: buildPlayUrl(uri, 'default'), watermark: false });
-  // 带水印版（平台"保存"档）
-  const dl = firstUrl(v?.download_addr);
-  if (dl)
-    variants.push({ ratio: 'watermarked_720p', url: dl, size: v?.download_addr?.data_size, watermark: true });
+  variants.sort((x, y) => (y.height ?? 0) - (x.height ?? 0));
+  // 原片通道（QuickTime 容器，实测可下）。gear 列表每次请求返回的内容不固定（同一条视频有时带 4K 档、
+  // 有时只到 1080），所以只有当转码档里出现 >1080 的档时才声明原片分辨率（取最大档，实测与 4K 源片一致）；
+  // 否则原片尺寸未知，不声明，避免虚标。
+  const top = (v?.bit_rate ?? []).reduce<{ width: number; height: number } | undefined>((best, g) => {
+    const w = g.play_addr?.width ?? 0;
+    const h = g.play_addr?.height ?? 0;
+    return !best || w * h > best.width * best.height ? { width: w, height: h } : best;
+  }, undefined);
+  const originKnown = top && Math.min(top.width, top.height) > 1080 ? top : undefined;
+  variants.push({
+    ratio: 'origin',
+    url: buildPlayUrl(uri, 'default'),
+    ...(originKnown ? { width: originKnown.width, height: originKnown.height } : {}),
+    watermark: false,
+  });
+  // 带水印的"保存"档（download_addr）不再返回：该直链必须带 Referer 才能下，与"无水印直链"定位不符
 
+  const main1080 = variants.find((x) => /_1080_/.test(x.ratio));
   // 主 URL：play 接口 1080p（实测空 Referer 200）
   return {
     type: 'video',
     url: buildPlayUrl(uri, '1080p'),
-    size: v?.play_addr?.data_size,
-    width: v?.play_addr?.width,
-    height: v?.play_addr?.height,
+    ...(main1080?.size ? { size: main1080.size } : {}),
+    // 主链是 ratio=1080p：尺寸取 1080 档的声明值；play_addr 描述的是默认 540p 流，不能拿来标主链
+    ...(main1080 ? { width: main1080.width, height: main1080.height } : {}),
     durationMs: v?.duration,
     coverUrl: firstUrl(v?.cover),
     variants,
   };
-}
-
-function ratioFromGear(gear?: string): string {
-  const m = gear?.match(/(\d{3,4})/);
-  return m?.[1] ? `${m[1]}p` : '1080p';
 }
 
 /* ---------- 图集 ---------- */

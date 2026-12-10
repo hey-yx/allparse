@@ -1,15 +1,17 @@
 {
   "name": "allparse",
-  "version": "2.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "bun scripts/dev-stack.ts",
     "start": "bun src/index.ts",
     "test": "bun test",
     "test:status": "bun scripts/test-status.ts",
+    "test:live": "bun scripts/live-check.ts",
     "typecheck": "tsc --noEmit",
     "build:binary": "bun build ./src/index.ts --compile --outfile dist/allparse",
-    "format": "prettier --write src tests scripts"
+    "format": "prettier --write src tests scripts",
+    "release": "bun scripts/release.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.2.0",
@@ -19,6 +21,7 @@
   "dependencies": {
     "@elysiajs/cors": "^1.2.0",
     "abogus": "2.1.1",
+    "altcha-lib": "^2.10.0",
     "elysia": "^1.2.0",
     "lru-cache": "^11.0.0",
     "pino": "^9.5.0",

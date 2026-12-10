@@ -115,4 +115,36 @@ describe('signIpBoundLinks（/parse 响应改写接线）', () => {
       delete process.env.PROXY_SECRET;
     }
   });
+
+  test('B 站 bilivideo 直链（须 Referer+UA）也改写成 /media，封面图 hdslb 保持直链', () => {
+    process.env.PROXY_SECRET = 'test-secret';
+    try {
+      const r: ParseResult = {
+        platform: 'bilibili',
+        id: 'BV1',
+        kind: 'video',
+        title: 'B站视频',
+        author: { name: 'u' },
+        assets: [
+          {
+            type: 'video',
+            url: 'https://upos-sz-mirrorcos.bilivideo.com/v.m4s?a=1',
+            audioUrl: 'https://upos-sz-mirrorcos.bilivideo.com/a.m4s?a=1',
+            backups: ['https://upos-sz-mirror14b.bilivideo.com/v.m4s?a=1'],
+            coverUrl: 'https://i0.hdslb.com/c.jpg',
+            variants: [{ ratio: '720P', url: 'https://upos-sz-mirrorcos.bilivideo.com/v720.m4s?a=1' }],
+          },
+        ],
+        parsedAt: NOW,
+        via: 'http',
+      };
+      const a = signIpBoundLinks(r, ORIGIN, NOW).assets[0]!;
+      for (const u of [a.url, a.audioUrl!, a.backups![0]!, a.variants![0]!.url]) {
+        expect(u.startsWith(`${ORIGIN}/media?`)).toBe(true);
+      }
+      expect(a.coverUrl).toBe('https://i0.hdslb.com/c.jpg');
+    } finally {
+      delete process.env.PROXY_SECRET;
+    }
+  });
 });

@@ -49,6 +49,7 @@ ENV NODE_ENV=production \
     HOME=/home/app \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 WORKDIR /app
+RUN mkdir -p /app/data && chown -R app:app /app/data
 COPY --from=builder --chown=app:app /app/out/server /app/server
 USER app
 EXPOSE 7777

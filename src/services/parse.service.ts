@@ -1,10 +1,11 @@
 import type { ParseResult } from '@/types/platform';
 import { AppError } from '@/core/errors';
 import { recordParseRetry } from '@/infra/metrics';
+import { rotateProxy } from '@/infra/proxy';
 import { recordHttpRiskControl, recordHttpSuccess } from '@/infra/channel-policy';
 import { dispatch, matchAdapter } from '@/platforms/registry';
 import { cacheKey, parseCache } from '@/services/cache';
-import type { FetchCtx } from '@/types/platform';
+import type { FetchCtx, MatchResult, PlatformAdapter, RawPayload } from '@/types/platform';
 
 interface ParseOutcome {
   result: ParseResult;
@@ -17,6 +18,32 @@ const RETRYABLE_CODES = new Set(['UPSTREAM_TIMEOUT', 'UPSTREAM_ERROR']);
 
 /** 退避节奏（毫秒）：第 1 次重试前 500ms，第 2 次 1s（当前上限 1 次，留作节奏定义） */
 const RETRY_BACKOFF_MS = [500, 1000];
+
+/**
+ * adapter.fetch + 出口池换出口：平台按 IP 限流/风控（RATE_LIMITED / RISK_CONTROL）时，
+ * 把当前出口打入冷却，换池里下一个健康出口立即重打；换光了抛最后一次的错。
+ * 没配代理或池里只有一个出口时直接抛（与旧行为一致）。
+ */
+async function fetchWithEgress(
+  adapter: PlatformAdapter,
+  input: MatchResult,
+  url: URL,
+  ctx: FetchCtx,
+): Promise<RawPayload> {
+  for (;;) {
+    try {
+      return await adapter.fetch(input, url, ctx);
+    } catch (err) {
+      const ipBlocked =
+        err instanceof AppError && (err.code === 'RATE_LIMITED' || err.code === 'RISK_CONTROL');
+      if (!ipBlocked || !ctx.proxyUrl || ctx.signal.aborted) throw err;
+      const next = rotateProxy(adapter.platform, ctx.proxyUrl);
+      if (!next) throw err;
+      ctx.logger.warn('egress blocked, rotating proxy', { platform: adapter.platform, code: err.code });
+      ctx = { ...ctx, proxyUrl: next };
+    }
+  }
+}
 
 /** 退避等待：受 ctx.signal 约束（15s 总上限到期立即放弃，不拖过请求时限） */
 function backoff(ms: number, signal: AbortSignal): Promise<void> {
@@ -77,7 +104,7 @@ export async function parseUrl(rawUrl: string, ctx: FetchCtx): Promise<ParseOutc
     const started = Date.now();
     let payload;
     try {
-      payload = await finalAdapter.fetch(input, finalUrl, ctx);
+      payload = await fetchWithEgress(finalAdapter, input, finalUrl, ctx);
     } catch (err) {
       // 瞬态失败重试 1 次（指数退避）；RISK_CONTROL / CONTENT_* / INVALID_* 一律不重试
       const retryable = err instanceof AppError && RETRYABLE_CODES.has(err.code) && !ctx.signal.aborted;
@@ -96,7 +123,7 @@ export async function parseUrl(rawUrl: string, ctx: FetchCtx): Promise<ParseOutc
       recordParseRetry(finalAdapter.platform);
       await backoff(RETRY_BACKOFF_MS[0]!, ctx.signal);
       try {
-        payload = await finalAdapter.fetch(input, finalUrl, ctx);
+        payload = await fetchWithEgress(finalAdapter, input, finalUrl, ctx);
       } catch (retryErr) {
         if (retryErr instanceof AppError && retryErr.code === 'RISK_CONTROL') {
           recordHttpRiskControl(finalAdapter.platform);

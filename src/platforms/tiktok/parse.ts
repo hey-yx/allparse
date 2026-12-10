@@ -119,7 +119,12 @@ function videoAsset(data: TikwmData, nowSec: number): MediaAsset {
     variants.push({ ratio: 'hd', url: hdplay, size: data.hd_size, watermark: false });
   }
   if (str(data.wmplay)) {
-    variants.push({ ratio: 'sd', url: absUrl(str(data.wmplay)), size: data.wm_size, watermark: true });
+    variants.push({
+      ratio: 'watermarked',
+      url: absUrl(str(data.wmplay)),
+      size: data.wm_size,
+      watermark: true,
+    });
   }
   const expiries = [urlExpiry(play, nowSec), ...variants.map((v) => urlExpiry(v.url, nowSec))].filter(
     (t): t is number => t !== undefined,

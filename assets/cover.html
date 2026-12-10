@@ -1,121 +1,581 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 1280px; height: 640px; overflow: hidden; }
-  body {
-    font-family: -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
-    background: #0b0f0d;
-    color: #fff;
-    position: relative;
-  }
-  /* 背景网格与色块 */
-  .grid {
-    position: absolute; inset: 0;
-    background-image:
-      linear-gradient(rgba(255,255,255,0.030) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,0.030) 1px, transparent 1px);
-    background-size: 40px 40px;
-  }
-  .block1 { position: absolute; left: 780px; top: 0; width: 200px; height: 130px; background: rgba(46,221,158,0.05); }
-  .block2 { position: absolute; left: 1080px; top: 480px; width: 200px; height: 160px; background: rgba(255,255,255,0.025); }
-  .block3 { position: absolute; left: 0; top: 520px; width: 140px; height: 120px; background: rgba(46,221,158,0.035); }
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=1600, initial-scale=1" />
+  <title>ALLParse Cover</title>
+  <style>
+/* 设计令牌，封面页自包含 */
+/* UISpecs Token Preset: project-carbon (IBM Carbon)
+ * 招牌语法：48px #161616 UI Shell + 0px 直角齐平分区 + 1px hairline 指标带。
+ * 取值来源：Carbon Core tokens（carbondesignsystem.com/elements/color/tokens，2026-12-02 取）。
+ * 本页只启用 Gray 100 暗色层；交互蓝按 Carbon 暗底口径，Blue 40 作文字与焦点，Blue 60 作按钮填充。
+ */
+:root {
+  color-scheme: dark;
 
-  .left { position: absolute; left: 72px; top: 96px; width: 560px; }
+  /* Gray 100 / 90 / 80 层 */
+  --ui-bg: #161616;                  /* $background Gray 100 */
+  --ui-surface: #262626;             /* $layer-01 Gray 90 */
+  --ui-surface-muted: #393939;       /* $layer-02 Gray 80 */
+  --ui-surface-hover: #393939;       /* $layer-hover-01 */
+  --ui-shell-bg: #161616;            /* UI Shell */
+  --ui-shell-hover: #262626;
 
-  .brand { display: flex; align-items: baseline; line-height: 1.02; letter-spacing: -0.02em; }
-  .brand .b1 { font-size: 88px; font-weight: 800; color: #ffffff; }
-  .brand .b2 { font-size: 88px; font-weight: 800; color: #6f7671; }
+  /* 文字与发丝线 */
+  --ui-text: #f4f4f4;                /* $text-primary */
+  --ui-text-muted: #c6c6c6;          /* $text-secondary Gray 40 */
+  --ui-text-placeholder: #8d8d8d;    /* $text-placeholder Gray 50 */
+  --ui-border: #6f6f6f;              /* $border-strong-01 Gray 60 */
+  --ui-border-muted: #393939;        /* $border-subtle-01 */
 
-  .tagline { margin-top: 30px; display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 600; color: #e8ecea; }
-  .tagline svg { display: block; }
+  /* 交互蓝：Blue 60 填充，Blue 40 文字与焦点 */
+  --ui-accent: #0f62fe;              /* $button-primary */
+  --ui-accent-hover: #0050e6;        /* $button-primary-hover */
+  --ui-accent-pressed: #002d9c;      /* $button-primary-active Blue 80 */
+  --ui-accent-text: #78a9ff;         /* $link-primary 暗底 Blue 40 */
+  --ui-accent-subtle: rgba(69, 137, 255, 0.18);
+  --ui-accent-border: rgba(120, 169, 255, 0.45);
+  --ui-on-accent: #ffffff;
 
-  .platforms { margin-top: 88px; display: flex; gap: 40px; }
-  .plat { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-  .plat span { font-size: 17px; color: #c9cfcc; font-weight: 500; }
-  .plat svg { display: block; }
+  /* 状态色（暗底口径） */
+  --ui-success: #42be65;             /* $support-success Green 40 */
+  --ui-success-subtle: rgba(66, 190, 101, 0.16);
+  --ui-warning: #f1c21b;             /* $support-warning Yellow 30 */
+  --ui-warning-subtle: rgba(241, 194, 27, 0.14);
+  --ui-warning-border: rgba(241, 194, 27, 0.5);
+  --ui-danger: #ff8389;              /* $support-error Red 40 */
+  --ui-danger-subtle: rgba(255, 131, 137, 0.14);
 
-  .right { position: absolute; left: 700px; top: 84px; width: 508px; }
-  .player {
-    position: relative;
-    border-radius: 18px;
-    border: 1px solid rgba(255,255,255,0.10);
-    background: #11161380;
-    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
-    height: 300px;
+  /* 遮罩与浮层 */
+  --ui-scrim: rgba(22, 22, 22, 0.88);
+  --ui-data-bar: rgba(198, 198, 198, 0.16);
+
+  /* 字体 */
+  --ui-font-sans: "IBM Plex Sans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 字阶：Carbon productive 12/14/16/20/24/28 + expressive 32/42 */
+  --ui-text-xs: 12px;
+  --ui-text-sm: 14px;
+  --ui-text-base: 16px;
+  --ui-text-lg: 20px;
+  --ui-text-xl: 24px;
+  --ui-text-2xl: 28px;
+  --ui-text-3xl: 32px;
+  --ui-text-4xl: 42px;
+
+  /* 间距与直角 */
+  --ui-space-xs: 4px;
+  --ui-space-sm: 8px;
+  --ui-space-md: 16px;
+  --ui-space-lg: 24px;
+  --ui-space-xl: 32px;
+  --ui-space-2xl: 48px;
+  --ui-radius-sm: 0px;
+  --ui-radius-md: 0px;
+  --ui-radius-lg: 0px;
+  --ui-radius-pill: 9999px;
+  --ui-control-h: 40px;
+  --ui-control-sm: 32px;
+  --ui-shell-h: 48px;
+
+  /* 动效 */
+  --ui-duration-fast: 110ms;
+  --ui-duration-base: 150ms;
+  --ui-duration-moderate: 240ms;
+  --ui-duration-toast-in: 350ms;
+  --ui-duration-toast-out: 250ms;
+  --ui-ease-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --ui-ease-out: cubic-bezier(0, 0, 0.38, 0.9);
+}
+/* === UISpecs 工程底线护栏 === */
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ui-accent-text);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  .watermark { position: absolute; left: 22px; top: 18px; font-size: 15px; color: rgba(255,255,255,0.32); }
-  .wm-line { text-decoration: line-through; text-decoration-color: rgba(255,255,255,0.34); text-decoration-thickness: 1.5px; }
-  .badge {
-    position: absolute; right: 18px; top: 16px;
-    border: 1px solid #2edd9e; border-radius: 999px;
-    color: #2edd9e; font-size: 14px; font-weight: 600;
-    padding: 5px 14px;
-  }
-  .play {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    width: 76px; height: 76px; border-radius: 50%;
-    border: 2px solid #2edd9e;
-    box-shadow: 0 0 0 10px rgba(46,221,158,0.10), 0 0 40px rgba(46,221,158,0.25);
-    display: flex; align-items: center; justify-content: center;
-  }
-  .play::after {
-    content: ""; display: block; margin-left: 6px;
-    border-left: 22px solid #2edd9e;
-    border-top: 14px solid transparent;
-    border-bottom: 14px solid transparent;
-  }
-  .progress { position: absolute; left: 22px; right: 22px; bottom: 20px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.14); }
-  .progress .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 85%; border-radius: 3px; background: #2edd9e; }
-  .progress .dot { position: absolute; left: 85%; top: 50%; transform: translate(-50%, -50%); width: 13px; height: 13px; border-radius: 50%; background: #2edd9e; }
+}
 
-  .result-title { margin-top: 34px; font-size: 34px; font-weight: 800; color: #2edd9e; }
-  .result-sub { margin-top: 14px; font-size: 17px; color: #a6adb5; }
-</style>
+  </style>
+  <script>
+    if (location.hash === '#dark') {
+      document.documentElement.dataset.theme = 'dark';
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 1600px;
+      height: 800px;
+      overflow: hidden;
+      background: var(--ui-bg);
+      color: var(--ui-text);
+      font-family: var(--ui-font-sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .sheet {
+      position: relative;
+      width: 1600px;
+      height: 800px;
+      padding: 56px 80px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* ── 顶部极简元数据栏（Umami 1px hairline） ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: var(--ui-space-md);
+      border-bottom: 1px solid var(--ui-border-muted);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--ui-radius-md);
+      background: var(--ui-text);
+      color: var(--ui-surface);
+      font-family: var(--ui-font-mono);
+      font-size: var(--ui-text-sm);
+      font-weight: 700;
+    }
+
+    .topbar-name {
+      font-size: var(--ui-text-base);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar-sep {
+      color: var(--ui-border);
+      font-size: var(--ui-text-sm);
+    }
+
+    .topbar-desc {
+      font-size: var(--ui-text-sm);
+      color: var(--ui-text-muted);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--ui-font-mono);
+      font-size: var(--ui-text-xs);
+      color: var(--ui-text-muted);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--ui-radius-pill);
+      border: 1px solid var(--ui-border);
+      background: var(--ui-surface);
+      color: var(--ui-text);
+      font-size: var(--ui-text-xs);
+      font-weight: 500;
+    }
+
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: var(--ui-radius-pill);
+      background: var(--ui-success);
+    }
+
+    /* ── 主体双栏 ── */
+    .main {
+      display: grid;
+      grid-template-columns: 640px 1fr;
+      gap: 64px;
+      align-items: center;
+      flex: 1;
+    }
+
+    .left {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .hero-title {
+      font-size: 76px;
+      font-weight: 800;
+      line-height: 1.02;
+      letter-spacing: -0.03em;
+      color: var(--ui-text);
+    }
+
+    .hero-title span {
+      color: var(--ui-text-muted);
+      font-weight: 600;
+    }
+
+    .hero-sub {
+      font-size: var(--ui-text-2xl);
+      line-height: 1.45;
+      font-weight: 500;
+      color: var(--ui-text);
+      max-width: 580px;
+    }
+
+    .hero-sub strong {
+      color: var(--ui-accent);
+      font-weight: 600;
+    }
+
+    /* 9 平台标签矩阵 */
+    .platforms-block {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .block-label {
+      font-size: var(--ui-text-xs);
+      font-weight: 600;
+      color: var(--ui-text-muted);
+      font-family: var(--ui-font-mono);
+    }
+
+    .platforms-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-width: 560px;
+    }
+
+    .plat-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--ui-radius-sm);
+      border: 1px solid var(--ui-border-muted);
+      background: var(--ui-surface);
+      font-size: var(--ui-text-sm);
+      font-weight: 500;
+      color: var(--ui-text);
+    }
+
+    /* 3 项核心特性 */
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      padding-top: 8px;
+    }
+
+    .fact {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-left: 12px;
+      border-left: 2px solid var(--ui-border);
+    }
+
+    .fact-title {
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+      color: var(--ui-text);
+    }
+
+    .fact-desc {
+      font-size: var(--ui-text-xs);
+      color: var(--ui-text-muted);
+      line-height: 1.4;
+    }
+
+    /* ── 右侧核心工件：API 解析卡片 ── */
+    .workbench {
+      background: var(--ui-surface);
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wb-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--ui-border-muted);
+      background: var(--ui-surface-muted);
+    }
+
+    .wb-endpoint {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--ui-font-mono);
+      font-size: var(--ui-text-sm);
+    }
+
+    .method-badge {
+      padding: 2px 8px;
+      border-radius: var(--ui-radius-sm);
+      background: var(--ui-accent-subtle);
+      color: var(--ui-accent);
+      font-weight: 700;
+      font-size: var(--ui-text-xs);
+    }
+
+    .wb-path {
+      font-weight: 600;
+      color: var(--ui-text);
+    }
+
+    .wb-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--ui-font-mono);
+      font-size: var(--ui-text-xs);
+      color: var(--ui-text-muted);
+    }
+
+    .wb-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 请求输入框模拟 */
+    .req-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .req-input {
+      flex: 1;
+      height: var(--ui-control-h);
+      padding: 0 12px;
+      border-radius: var(--ui-radius-sm);
+      border: 1px solid var(--ui-border);
+      background: var(--ui-bg);
+      display: flex;
+      align-items: center;
+      font-family: var(--ui-font-mono);
+      font-size: var(--ui-text-sm);
+      color: var(--ui-text);
+    }
+
+    .req-btn {
+      height: var(--ui-control-h);
+      padding: 0 16px;
+      border-radius: var(--ui-radius-sm);
+      background: var(--ui-accent);
+      color: var(--ui-on-accent);
+      font-size: var(--ui-text-sm);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    /* 流水线步骤条 */
+    .pipeline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: var(--ui-radius-md);
+      border: 1px solid var(--ui-border-muted);
+      background: var(--ui-bg);
+      font-family: var(--ui-font-mono);
+      font-size: var(--ui-text-xs);
+      color: var(--ui-text-muted);
+    }
+
+    .pipe-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ui-text);
+      font-weight: 500;
+    }
+
+    .pipe-arrow {
+      color: var(--ui-text-muted);
+    }
+
+    /* JSON 响应预览 */
+    .json-box {
+      padding: 16px;
+      border-radius: var(--ui-radius-md);
+      border: 1px solid var(--ui-border-muted);
+      background: var(--ui-bg);
+      font-family: var(--ui-font-mono);
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--ui-text);
+      white-space: pre;
+    }
+
+    .jk { color: var(--ui-text-muted); }
+    .js { color: var(--ui-accent); }
+    .jb { color: var(--ui-success); font-weight: 600; }
+
+    /* ── 底部状态栏 ── */
+    .footbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: var(--ui-space-md);
+      border-top: 1px solid var(--ui-border-muted);
+      font-size: var(--ui-text-xs);
+      color: var(--ui-text-muted);
+    }
+
+    .footbar-mono {
+      font-family: var(--ui-font-mono);
+    }
+  </style>
 </head>
 <body>
-  <div class="grid"></div>
-  <div class="block1"></div>
-  <div class="block2"></div>
-  <div class="block3"></div>
+  <div class="sheet">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-mark">AP</span>
+        <span class="topbar-name">ALLParse</span>
+        <span class="topbar-sep">/</span>
+        <span class="topbar-desc">短视频解析 API · 9 平台无水印直链</span>
+      </div>
+      <div class="topbar-right">
+        <span class="pill"><span class="dot-live"></span>纯 HTTP 主通道</span>
+        <span class="pill">Bun + Elysia</span>
+        <span>v1.0.0</span>
+      </div>
+    </header>
 
-  <div class="left">
-    <div class="brand"><span class="b1">ALL</span><span class="b2">Parse</span></div>
-    <div class="tagline">分享链接进
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2edd9e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2edd9e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="12" x2="20" y2="12"/><polyline points="13 5 20 12 13 19"/></svg>
-    </div>
-    <div class="platforms">
-      <div class="plat">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-        <span>抖音</span>
-      </div>
-      <div class="plat">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        <span>小红书</span>
-      </div>
-      <div class="plat">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
-        <span>快手</span>
-      </div>
-      <div class="plat">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 15 12 10 15" fill="#ffffff" stroke="none"/></svg>
-        <span>B站</span>
-      </div>
-    </div>
-  </div>
+    <main class="main">
+      <section class="left">
+        <h1 class="hero-title">ALL<span>Parse</span></h1>
+        <p class="hero-sub">
+          给一条分享链接，返回<strong>无水印视频 / 图集直链</strong>。默认直连不走中转，服务器零带宽。
+        </p>
 
-  <div class="right">
-    <div class="player">
-      <div class="watermark">@作者号 <span class="wm-line">— 水印</span></div>
-      <div class="badge">无水印</div>
-      <div class="play"></div>
-      <div class="progress"><div class="fill"></div><div class="dot"></div></div>
-    </div>
-    <div class="result-title">无水印直链出</div>
-    <div class="result-sub">海外平台经出站代理解析</div>
+        <div class="platforms-block">
+          <div class="block-label">支持平台（9）</div>
+          <div class="platforms-grid">
+            <span class="plat-chip">抖音</span>
+            <span class="plat-chip">小红书</span>
+            <span class="plat-chip">快手</span>
+            <span class="plat-chip">B站</span>
+            <span class="plat-chip">微博</span>
+            <span class="plat-chip">X / Twitter</span>
+            <span class="plat-chip">YouTube</span>
+            <span class="plat-chip">Instagram Reels</span>
+            <span class="plat-chip">TikTok</span>
+          </div>
+        </div>
+
+        <div class="facts">
+          <div class="fact">
+            <span class="fact-title">三级降级兜底</span>
+            <span class="fact-desc">纯 HTTP 主通道，风控时自动切换浏览器</span>
+          </div>
+          <div class="fact">
+            <span class="fact-title">统一 JSON 信封</span>
+            <span class="fact-desc">标准数据结构与错误码，开箱即用</span>
+          </div>
+          <div class="fact">
+            <span class="fact-title">容器化部署</span>
+            <span class="fact-desc">内置 LRU 缓存、限流与 Prometheus 指标</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="workbench" aria-label="API 解析示例">
+        <div class="wb-header">
+          <div class="wb-endpoint">
+            <span class="method-badge">POST</span>
+            <span class="wb-path">/parse</span>
+          </div>
+          <div class="wb-status">
+            <span class="dot-live"></span>
+            <span>200 OK · cached: false</span>
+          </div>
+        </div>
+
+        <div class="wb-body">
+          <div class="req-row">
+            <div class="req-input">https://v.douyin.com/iRNBho6U/</div>
+            <div class="req-btn">解析链接</div>
+          </div>
+
+          <div class="pipeline">
+            <span class="pipe-step"><span class="dot-live"></span>match</span>
+            <span class="pipe-arrow">→</span>
+            <span class="pipe-step">dispatch</span>
+            <span class="pipe-arrow">→</span>
+            <span class="pipe-step">fetch</span>
+            <span class="pipe-arrow">→</span>
+            <span class="pipe-step">parse</span>
+            <span class="pipe-arrow">→</span>
+            <span class="pipe-step">JSON 信封</span>
+          </div>
+
+          <pre class="json-box">{
+  <span class="jk">"success"</span>: <span class="jb">true</span>,
+  <span class="jk">"data"</span>: {
+    <span class="jk">"platform"</span>: <span class="js">"douyin"</span>,
+    <span class="jk">"kind"</span>: <span class="js">"video"</span>,
+    <span class="jk">"via"</span>: <span class="js">"http"</span>,
+    <span class="jk">"assets"</span>: [{
+      <span class="jk">"type"</span>: <span class="js">"video"</span>,
+      <span class="jk">"quality"</span>: <span class="js">"1080p"</span>,
+      <span class="jk">"url"</span>: <span class="js">"https://..."</span>
+    }]
+  }
+}</pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footbar">
+      <span>github.com/hey-yx/allparse</span>
+      <span class="footbar-mono">GET /media 流式中转可选 · Apache-2.0</span>
+    </footer>
   </div>
 </body>
 </html>

@@ -18,6 +18,9 @@ import { redactRequestUrl, reqIdOf, reqStartedAt, requestLogger } from '@/infra/
 import { parseRoutes } from '@/routes/parse.routes';
 import { mediaRoutes } from '@/routes/media.routes';
 import { opsRoutes } from '@/routes/ops.routes';
+import { adminRoutes } from '@/routes/admin.routes';
+import { bindStatusRunner } from '@/infra/status-monitor';
+import pkg from '../../package.json';
 
 export function createApp() {
   // 注册平台（加平台 = 加目录 + 这里一行）
@@ -33,11 +36,16 @@ export function createApp() {
   register(instagramAdapter);
   register(tiktokAdapter);
 
+  const corsOrigin = (process.env.CORS_ORIGIN ?? '').trim() || '*';
+
   const app = new Elysia()
-    .use(cors({ origin: '*' }))
-    // 每请求：生成/透传 requestId，响应回写 X-Request-Id
+    .use(cors({ origin: corsOrigin }))
+    // 每请求：生成/透传 requestId，响应回写 X-Request-Id 与基础安全头
     .onRequest(({ request, set }) => {
       set.headers['x-request-id'] = reqIdOf(request);
+      set.headers['x-content-type-options'] = 'nosniff';
+      set.headers['x-frame-options'] = 'DENY';
+      set.headers['referrer-policy'] = 'no-referrer';
     })
     // 访问日志：requestId + 脱敏 URL（query 里 xsec_token 等不进日志）
     .onAfterResponse(({ request, set }) => {
@@ -72,12 +80,15 @@ export function createApp() {
     })
     .get('/', () => ({
       name: 'allparse',
-      version: '2.1.0',
+      version: pkg.version,
       platforms: listAdapters().map((a) => a.platform),
     }))
     .use(parseRoutes)
     .use(mediaRoutes)
-    .use(opsRoutes);
+    .use(opsRoutes)
+    .use(adminRoutes);
+
+  bindStatusRunner((req) => app.handle(req));
 
   return app;
 }

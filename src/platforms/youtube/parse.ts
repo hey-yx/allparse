@@ -55,6 +55,9 @@ export function mapPlayability(status: string | undefined, reason: string | unde
   if (status === 'ERROR' || status === 'VIDEO_UNAVAILABLE') {
     return new AppError('CONTENT_NOT_FOUND', `YouTube 视频不可用（${reason ?? status}）`, detail);
   }
+  if (!status && reason) {
+    return new AppError('UPSTREAM_ERROR', `YouTube 上游请求失败: ${reason}`, detail);
+  }
   return new AppError('UPSTREAM_ERROR', `YouTube 播放状态异常: ${status ?? '未知'}`, detail);
 }
 

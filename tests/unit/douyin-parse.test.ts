@@ -28,14 +28,39 @@ describe('douyin parseAweme（fixture 回归）', () => {
     expect(asset.durationMs).toBe(14929);
     expect(asset.coverUrl).toBeTruthy();
 
-    // variants：origin 必在，带水印档必在
+    // variants：origin 必在；带水印档不再返回（直链须带 Referer，与无水印定位不符）
     const ratios = asset.variants!.map((v) => v.ratio);
     expect(ratios).toContain('origin');
-    expect(ratios).toContain('watermarked_720p');
-    const wm = asset.variants!.find((v) => v.ratio === 'watermarked_720p')!;
-    expect(wm.watermark).toBe(true);
-    // 带水印直链不得作为主 URL
+    expect(ratios).not.toContain('watermarked_720p');
+    expect(asset.variants!.some((v) => v.watermark)).toBe(false);
+    // 同一 ratio 只留一条（normal_* 优先），不出现共用同一 URL 的重复档
+    const urls = asset.variants!.map((v) => v.url);
+    expect(new Set(urls).size).toBe(urls.length);
+    expect(ratios).toEqual(['normal_1080_0', 'normal_720_0', 'normal_540_0', 'origin']);
+    // 转码档最高只到 1080：原片真实尺寸未知，不声明（实测同一视频的 gear 列表每次返回不固定）
+    const origin = asset.variants!.find((v) => v.ratio === 'origin')!;
+    expect(origin.width).toBeUndefined();
+    expect(origin.height).toBeUndefined();
+    // 主链是 ratio=1080p，尺寸取 1080 档（而不是默认 540p 的 play_addr）
+    expect([asset.width, asset.height]).toEqual([1920, 1080]);
     expect(asset.url).not.toContain('/mps/logo/');
+  });
+
+  test('转码档名带 1440/4K 但 play 只回 1080p：不进 variants，避免画质虚标', () => {
+    const d = JSON.parse(JSON.stringify(video)) as { aweme_detail: { video: { bit_rate: unknown[] } } };
+    const mk = (gear_name: string, width: number, height: number) => ({
+      gear_name,
+      play_addr: { uri: 'x', url_list: ['https://x/a'], width, height },
+    });
+    d.aweme_detail.video.bit_rate.unshift(
+      mk('ame_bvc1_vip_direct_vs_r1_adapt_lower_4_1', 3840, 2160),
+      mk('ame_bvc1_vip_direct_vs_r1_adapt_lower_1440_1', 2560, 1440),
+    );
+    const r = parseAweme(payload(d as never));
+    const ratios = r.assets[0]!.variants!.map((v) => v.ratio);
+    expect(ratios.some((x) => x.includes('_4_') || x.includes('_1440_'))).toBe(false);
+    const origin = r.assets[0]!.variants!.find((v) => v.ratio === 'origin')!;
+    expect([origin.width, origin.height]).toEqual([3840, 2160]);
   });
 
   test('图集：40 张图 + 无水印主图 + 带水印 variant', () => {

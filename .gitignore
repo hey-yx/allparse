@@ -8,6 +8,10 @@ coverage/
 .env
 .env.*.local
 
+# 运行时持久化数据与验收截图
+data/
+admin/acceptance/
+
 # 遗留私有覆盖文件仍排除提交；开发入口不读取它
 docker-compose.override.yml
 # 含用户分享凭据的本地监控样例

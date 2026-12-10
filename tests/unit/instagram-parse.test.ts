@@ -124,13 +124,45 @@ describe('instagram parseInstagram（真实 GraphQL 响应 fixture 回归）', (
   });
 
   test('未知载荷类型与坏结构给 UPSTREAM_CHANGED', () => {
-    expect(() => parseInstagram({ ...payload(null), via: 'html-embedded-json' }, { id: 'x' })).toThrow(
+    expect(() => parseInstagram({ ...payload(null), via: 'browser-intercept' }, { id: 'x' })).toThrow(
       'Instagram 解析收到未知载荷类型',
+    );
+    expect(() => parseInstagram({ ...payload(null), via: 'html-embedded-json' }, { id: 'x' })).toThrow(
+      'Instagram embed 载荷缺少 shortcode_media',
     );
     expect(() => parseInstagram(payload({ data: null }), { id: 'x' })).toThrow(
       'Instagram 响应缺少 media items',
     );
     expect(() => parseInstagram(payload('string'), { id: 'x' })).toThrow('Instagram 载荷缺少 GraphQL 响应');
+  });
+
+  test('embed 兜底载荷（html-embedded-json）：视频不虚标 dimensions、图集正常展开', () => {
+    const r = parseInstagram(
+      {
+        via: 'html-embedded-json',
+        channel: 'browser',
+        fetchedAt: 1_700_000_000,
+        body: {
+          __typename: 'GraphVideo',
+          shortcode: 'DblqHvPxEb_',
+          is_video: true,
+          dimensions: { width: 1320, height: 2347 },
+          display_url: 'https://scontent.cdninstagram.com/cover.jpg?oe=6B206614',
+          video_url: 'https://scontent.cdninstagram.com/v.mp4?oe=6B206614',
+          video_duration: 12.5,
+          owner: { username: 'nasaadmin', id: '1' },
+          edge_media_to_caption: { edges: [{ node: { text: 'Hello IG\nsecond line' } }] },
+        },
+      },
+      { id: 'DblqHvPxEb_' },
+    );
+    expect(r.via).toBe('http');
+    expect(r.kind).toBe('video');
+    expect(r.title).toBe('Hello IG');
+    expect(r.assets[0]!.url).toContain('v.mp4');
+    expect(r.assets[0]!.width).toBeUndefined();
+    expect(r.assets[0]!.height).toBeUndefined();
+    expect(r.assets[0]!.durationMs).toBe(12500);
   });
 
   test('adapter 载荷契约：fetch 产出的 docId 字段可被 parse 忽略（fixture 形态一致）', () => {

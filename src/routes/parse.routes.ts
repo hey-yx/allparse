@@ -4,8 +4,10 @@ import { parseUrl } from '@/services/parse.service';
 import { browserGateway } from '@/infra/browser';
 import { AppError } from '@/core/errors';
 import { clientIp, ipRateLimiter } from '@/services/limiter';
-import { asFetchLogger, requestLogger } from '@/infra/logger';
+import { asFetchLogger, reqIdOf, requestLogger } from '@/infra/logger';
 import { observeParseDuration, recordCacheHit, recordParse, recordUpstreamError } from '@/infra/metrics';
+import { historyStore } from '@/infra/history';
+import { apiKeyStore, extractApiKey, isApiKeyRequired } from '@/services/api-keys';
 import { findPlatform } from '@/platforms/hosts';
 import { resolveProxy } from '@/infra/proxy';
 import { signIpBoundLinks } from '@/services/media-proxy';
@@ -51,28 +53,39 @@ async function handleParse(
   request: Request,
   server?: { requestIP(request: Request): unknown } | null,
 ): Promise<{ success: boolean; data: unknown; cached?: boolean }> {
+  if (isApiKeyRequired()) {
+    apiKeyStore.verifyAndTouch(extractApiKey(request), 'parse:read');
+  }
   const ctx = httpCtx(request, guessPlatform(rawUrl));
   const ip = clientIp(request.headers, request, server);
   if (!ipRateLimiter.take(ip)) {
     throw new AppError('RATE_LIMITED', '请求过于频繁，请稍后再试', { ip });
   }
   const startedAt = performance.now();
+  const taskId = reqIdOf(request);
   try {
     // 缓存/singleflight 在 parseUrl 内部（cache.wrap 包住上游 fetch+parse）
     const { result, cached } = await parseUrl(rawUrl, ctx);
+    const elapsed = performance.now() - startedAt;
     recordParse(result.platform, 'ok');
-    observeParseDuration(result.platform, performance.now() - startedAt);
+    observeParseDuration(result.platform, elapsed);
     if (cached) recordCacheHit();
     // 绑 IP 直链（googlevideo）改写为签名 /media 链接：必须在缓存之后（签名 600s TTL，进缓存会存死）；
     // 未配 PROXY_SECRET 或无绑 IP 直链时原样返回，直链主路径不受影响
     const out = signIpBoundLinks(result, new URL(request.url).origin);
-    return { ...ok(out), cached };
+    const response = { ...ok(out), cached };
+    historyStore.recordSuccess(taskId, rawUrl, out, cached, elapsed, response);
+    return response;
   } catch (error) {
+    const elapsed = performance.now() - startedAt;
     const platform = guessPlatform(rawUrl) ?? 'unknown';
     const code = error instanceof AppError ? error.code : 'INTERNAL';
+    const status = error instanceof AppError ? error.httpStatus : 500;
+    const message = error instanceof Error ? error.message : '内部错误';
     recordParse(platform, code);
-    observeParseDuration(platform, performance.now() - startedAt);
+    observeParseDuration(platform, elapsed);
     if (UPSTREAM_CODES.has(code)) recordUpstreamError(platform, code);
+    historyStore.recordError(taskId, rawUrl, platform, status, code, message, elapsed);
     throw error;
   }
 }

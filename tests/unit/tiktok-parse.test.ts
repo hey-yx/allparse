@@ -33,8 +33,8 @@ describe('tiktok parseTiktok（真实 tikwm 响应 fixture 回归）', () => {
     // 变体：hd 无水印 + wm 带水印（实测 wmplay 下载为 MP4，mark 字段如实标）
     const ratios = asset.variants!.map((v) => v.ratio);
     expect(ratios).toContain('hd');
-    expect(ratios).toContain('sd');
-    const wm = asset.variants!.find((v) => v.ratio === 'sd')!;
+    expect(ratios).toContain('watermarked');
+    const wm = asset.variants!.find((v) => v.ratio === 'watermarked')!;
     expect(wm.watermark).toBe(true);
     expect(wm.size).toBe(3_152_325);
     const hd = asset.variants!.find((v) => v.ratio === 'hd')!;

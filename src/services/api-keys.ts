@@ -1,0 +1,186 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { AppError } from '@/core/errors';
+
+export interface ApiKeyRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  secretHash: string;
+  scopes: string[];
+  createdAt: number;
+  lastUsedAt: number | null;
+  calls: number;
+  status: 'active' | 'revoked';
+}
+
+export type PublicApiKey = Omit<ApiKeyRecord, 'secretHash'>;
+
+const ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function isTestEnv(): boolean {
+  return process.env.NODE_ENV === 'test';
+}
+
+function defaultKeysFile(): string | null {
+  if (process.env.API_KEYS_FILE) return resolve(process.env.API_KEYS_FILE);
+  if (isTestEnv()) return null;
+  return resolve(process.cwd(), 'data/api-keys.json');
+}
+
+function sha256(secret: string): string {
+  return createHash('sha256').update(secret).digest('hex');
+}
+
+function generateSecret(): { secret: string; prefix: string } {
+  const bytes = randomBytes(24);
+  let body = '';
+  for (let i = 0; i < bytes.length; i++) {
+    body += ALPHABET[bytes[i]! % ALPHABET.length];
+  }
+  const secret = `ak_live_${body}`;
+  return { secret, prefix: secret.slice(0, 12) };
+}
+
+function toPublic(row: ApiKeyRecord): PublicApiKey {
+  const { secretHash: _secretHash, ...rest } = row;
+  return rest;
+}
+
+class ApiKeyStore {
+  private loaded = false;
+  private rows: ApiKeyRecord[] = [];
+  private fileOverride: string | null | undefined = undefined;
+
+  private get filePath(): string | null {
+    return this.fileOverride !== undefined ? this.fileOverride : defaultKeysFile();
+  }
+
+  private ensureLoaded(): void {
+    if (this.loaded) return;
+    this.loaded = true;
+    const file = this.filePath;
+    if (!file || !existsSync(file)) {
+      this.rows = [];
+      return;
+    }
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8'));
+      this.rows = Array.isArray(parsed) ? (parsed as ApiKeyRecord[]) : [];
+    } catch {
+      this.rows = [];
+    }
+  }
+
+  private persist(): void {
+    const file = this.filePath;
+    if (!file) return;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(this.rows, null, 2), 'utf8');
+  }
+
+  list(): PublicApiKey[] {
+    this.ensureLoaded();
+    return this.rows.map(toPublic);
+  }
+
+  create(name: string, scopes: string[]): { key: PublicApiKey; secret: string } {
+    this.ensureLoaded();
+    const cleanName = name.trim();
+    if (!cleanName) {
+      throw new AppError('INVALID_URL', '密钥名称不能为空');
+    }
+    const cleanScopes = scopes.filter((s) => s === 'parse:read' || s === 'media:proxy');
+    if (cleanScopes.length === 0) {
+      throw new AppError('INVALID_URL', '至少需要选择一个权限范围');
+    }
+
+    const { secret, prefix } = generateSecret();
+    const record: ApiKeyRecord = {
+      id: `key_${randomBytes(6).toString('hex')}`,
+      name: cleanName,
+      prefix,
+      secretHash: sha256(secret),
+      scopes: cleanScopes,
+      createdAt: Date.now(),
+      lastUsedAt: null,
+      calls: 0,
+      status: 'active',
+    };
+    this.rows.unshift(record);
+    this.persist();
+    return { key: toPublic(record), secret };
+  }
+
+  revoke(id: string): PublicApiKey {
+    this.ensureLoaded();
+    const target = this.rows.find((r) => r.id === id);
+    if (!target) {
+      throw new AppError('CONTENT_NOT_FOUND', '密钥不存在');
+    }
+    target.status = 'revoked';
+    this.persist();
+    return toPublic(target);
+  }
+
+  verifyAndTouch(secret: string | null, requiredScope: string): PublicApiKey {
+    this.ensureLoaded();
+    if (!secret) {
+      throw new AppError(
+        'API_KEY_REQUIRED',
+        '缺少 API 密钥，请在请求头传入 Authorization: Bearer <key> 或 X-API-Key',
+      );
+    }
+    const hash = sha256(secret.trim());
+    const found = this.rows.find((r) => r.secretHash === hash);
+    if (!found || found.status !== 'active') {
+      throw new AppError('API_KEY_INVALID', 'API 密钥无效或已吊销');
+    }
+    if (!found.scopes.includes(requiredScope)) {
+      throw new AppError('API_KEY_FORBIDDEN', `当前密钥缺少 ${requiredScope} 权限`, { scope: requiredScope });
+    }
+    found.calls += 1;
+    found.lastUsedAt = Date.now();
+    this.persist();
+    return toPublic(found);
+  }
+
+  resetForTests(filePath: string | null = null): void {
+    this.fileOverride = filePath;
+    this.loaded = false;
+    this.rows = [];
+  }
+}
+
+export const apiKeyStore = new ApiKeyStore();
+
+/**
+ * 是否强制校验 API 密钥：
+ * - 运行环境默认开启（REQUIRE_API_KEY !== 'false'）
+ * - 测试环境（NODE_ENV === 'test'）默认关闭以兼容既有路由回归测试，除非显式设置 REQUIRE_API_KEY=true
+ */
+export function isApiKeyRequired(): boolean {
+  const env = (process.env.REQUIRE_API_KEY ?? '').trim().toLowerCase();
+  if (env === 'true' || env === '1') return true;
+  if (env === 'false' || env === '0') return false;
+  return !isTestEnv();
+}
+
+export function extractApiKey(request: Request): string | null {
+  const auth = request.headers.get('authorization');
+  if (auth) {
+    const match = /^Bearer\s+(.+)$/i.exec(auth.trim());
+    if (match?.[1]) return match[1].trim();
+  }
+  const headerKey = request.headers.get('x-api-key');
+  if (headerKey?.trim()) return headerKey.trim();
+  try {
+    const url = new URL(request.url);
+    const queryKey = url.searchParams.get('api_key');
+    if (queryKey?.trim()) return queryKey.trim();
+  } catch {
+    // ignore malformed URL
+  }
+  return null;
+}
