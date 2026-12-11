@@ -4,6 +4,7 @@ import { KeysPage } from './pages/KeysPage';
 import { LoginPage } from './pages/LoginPage';
 import { MetricsPage } from './pages/MetricsPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { StatusPage } from './pages/StatusPage';
 import { TestBenchPage } from './pages/TestBenchPage';
 import {
@@ -23,11 +24,12 @@ import {
   IconLogout,
   IconMoon,
   IconRefresh,
+  IconSettings,
   IconSun,
   IconTerminal,
 } from './components/Icons';
 
-type PageKey = 'overview' | 'metrics' | 'status' | 'api' | 'keys' | 'bench';
+type PageKey = 'overview' | 'metrics' | 'status' | 'api' | 'keys' | 'bench' | 'settings';
 
 const PAGES: Array<{
   key: PageKey;
@@ -41,6 +43,7 @@ const PAGES: Array<{
   { key: 'api', label: '接口文档', shortLabel: '接口', Icon: IconCode },
   { key: 'keys', label: 'API 密钥', shortLabel: '密钥', Icon: IconKey },
   { key: 'bench', label: '测试台', shortLabel: '测试', Icon: IconTerminal },
+  { key: 'settings', label: '系统设置', shortLabel: '设置', Icon: IconSettings },
 ];
 
 function readHash(): PageKey {
@@ -270,6 +273,7 @@ export default function App() {
           {page === 'api' && <ApiPage />}
           {page === 'keys' && <KeysPage />}
           {page === 'bench' && <TestBenchPage />}
+        {page === 'settings' && <SettingsPage />}
         </main>
       </div>
 

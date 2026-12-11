@@ -341,3 +341,53 @@ export function revokeApiKey(id: string): Promise<ApiKeyRow> {
     method: 'POST',
   });
 }
+
+export type SettingSource = 'panel' | 'env' | 'default';
+
+export interface AdminSettingsValues {
+  httpsProxy: string;
+  proxyYoutube: string;
+  proxyInstagram: string;
+  proxyTiktok: string;
+  proxyTwitter: string;
+  mediaProxyEnabled: boolean;
+  mediaProxyConcurrency: number;
+  proxySecret: string;
+  requireApiKey: boolean;
+  browserFallback: boolean;
+  igGraphqlDocId: string;
+  douyinUifid: string;
+  douyinTtwid: string;
+}
+
+export interface AdminSettingsSnapshot {
+  settings: AdminSettingsValues;
+  sources: Record<keyof AdminSettingsValues, SettingSource>;
+  envDefaults: {
+    httpsProxy: string;
+    proxyYoutube: string;
+    proxyInstagram: string;
+    proxyTiktok: string;
+    proxyTwitter: string;
+    mediaProxyEnabled: boolean;
+    mediaProxyConcurrency: number;
+    hasProxySecretEnv: boolean;
+    requireApiKey: boolean;
+    browserFallback: boolean;
+    igGraphqlDocId: string;
+    hasDouyinUifidEnv: boolean;
+    hasDouyinTtwidEnv: boolean;
+  };
+}
+
+export function fetchAdminSettings(): Promise<AdminSettingsSnapshot> {
+  return fetchJson<AdminSettingsSnapshot>('/admin/settings');
+}
+
+export function updateAdminSettings(patch: Partial<AdminSettingsValues>): Promise<AdminSettingsSnapshot> {
+  return fetchJson<AdminSettingsSnapshot>('/admin/settings', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+}

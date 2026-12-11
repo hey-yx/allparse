@@ -1,4 +1,5 @@
 import type { Platform } from '@/types/platform';
+import { settingsStore } from '@/infra/settings';
 
 /**
  * 出站代理解析：PROXY_<PLATFORM> 覆盖 → HTTPS_PROXY 兜底。
@@ -20,7 +21,7 @@ const cooling = new Map<string, number>();
 
 /** 某平台配置的出口池（去重保序）；未配置返回空数组 = 直连 */
 export function proxyPool(platform: Platform): string[] {
-  const raw = process.env[`PROXY_${platform.toUpperCase()}`] || process.env.HTTPS_PROXY || '';
+  const raw = settingsStore.getPlatformProxyRaw(platform);
   return [...new Set(raw.split(/[,\s]+/).filter(Boolean))];
 }
 

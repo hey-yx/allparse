@@ -1,0 +1,337 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@umami/react-zen';
+import {
+  fetchAdminSettings,
+  updateAdminSettings,
+  type AdminSettingsSnapshot,
+  type AdminSettingsValues,
+  type SettingSource,
+} from '../lib/api';
+
+const SOURCE_LABEL: Record<SettingSource, string> = {
+  panel: '面板配置',
+  env: '环境变量',
+  default: '内置默认',
+};
+
+function SourceBadge({ source }: { source: SettingSource }) {
+  return (
+    <span
+      className="mono muted"
+      style={{
+        fontSize: '11px',
+        padding: '1px 6px',
+        borderRadius: '4px',
+        border: '1px solid var(--border-subtle, rgba(128,128,128,0.2))',
+      }}
+    >
+      {SOURCE_LABEL[source]}
+    </span>
+  );
+}
+
+export function SettingsPage() {
+  const [snapshot, setSnapshot] = useState<AdminSettingsSnapshot | null>(null);
+  const [form, setForm] = useState<AdminSettingsValues | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchAdminSettings();
+      setSnapshot(data);
+      setForm({ ...data.settings });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载系统设置失败');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleSave() {
+    if (!form) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const saved = await updateAdminSettings(form);
+      setSnapshot(saved);
+      setForm({ ...saved.settings });
+      setNotice('已保存并立即生效（持久化于服务端 data/settings.json）');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存设置失败');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleResetOverrides() {
+    if (!snapshot) return;
+    const e = snapshot.envDefaults;
+    setForm({
+      httpsProxy: e.httpsProxy,
+      proxyYoutube: e.proxyYoutube,
+      proxyInstagram: e.proxyInstagram,
+      proxyTiktok: e.proxyTiktok,
+      proxyTwitter: e.proxyTwitter,
+      mediaProxyEnabled: e.mediaProxyEnabled,
+      mediaProxyConcurrency: e.mediaProxyConcurrency,
+      proxySecret: '',
+      requireApiKey: e.requireApiKey,
+      browserFallback: e.browserFallback,
+      igGraphqlDocId: e.igGraphqlDocId,
+      douyinUifid: '',
+      douyinTtwid: '',
+    });
+    setNotice('已填入环境变量/默认值，点击「保存设置」即可清除面板覆盖');
+  }
+
+  if (loading && !form) {
+    return (
+      <div className="page">
+        <section className="sheet">
+          <div style={{ padding: '40px 24px', textAlign: 'center' }} className="muted">
+            正在加载系统设置...
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (!form || !snapshot) {
+    return (
+      <div className="page">
+        <section className="sheet">
+          <div style={{ padding: '40px 24px', textAlign: 'center' }} className="is-error">
+            {error || '无法读取系统设置'}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  const s = snapshot.sources;
+
+  return (
+    <div className="page" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <section className="sheet">
+        <div className="pane-bar">
+          <div>
+            <span className="pane-bar__title">系统设置</span>
+            <span className="muted" style={{ marginLeft: '10px', fontSize: '12px' }}>
+              优先级：面板配置 &gt; 环境变量 &gt; 内置默认（留空自动回退环境变量）
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <Button variant="outline" size="sm" onClick={handleResetOverrides} disabled={saving}>
+              恢复环境默认
+            </Button>
+            <Button size="sm" onClick={handleSave} disabled={saving}>
+              {saving ? '保存中...' : '保存设置'}
+            </Button>
+          </div>
+        </div>
+
+        {(error || notice) && (
+          <div
+            style={{
+              padding: '10px 16px',
+              fontSize: '13px',
+              borderBottom: '1px solid var(--border-subtle, rgba(128,128,128,0.16))',
+            }}
+            className={error ? 'is-error' : ''}
+          >
+            {error || notice}
+          </div>
+        )}
+
+        <div style={{ padding: '20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
+          {/* 1. 海外出站代理 */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div>
+              <strong style={{ fontSize: '14px' }}>海外出站代理（HTTP 出口池）</strong>
+              <p className="muted" style={{ fontSize: '12px', marginTop: '4px' }}>
+                只对 YouTube / Instagram / TikTok / X 生效；国内平台（抖音、小红书、快手、B站、微博）始终直连。支持逗号分隔多个代理自动轮换。
+              </p>
+            </div>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>全局海外代理 (HTTPS_PROXY)</span>
+                <SourceBadge source={s.httpsProxy} />
+              </span>
+              <input
+                className="text-input mono"
+                value={form.httpsProxy}
+                onChange={(e) => setForm({ ...form, httpsProxy: e.target.value })}
+                placeholder="http://user:pass@host:port（留空则直连）"
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>YouTube 专用代理 (PROXY_YOUTUBE)</span>
+                <SourceBadge source={s.proxyYoutube} />
+              </span>
+              <input
+                className="text-input mono"
+                value={form.proxyYoutube}
+                onChange={(e) => setForm({ ...form, proxyYoutube: e.target.value })}
+                placeholder="留空则回退全局 HTTPS_PROXY"
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Instagram 专用代理 (PROXY_INSTAGRAM)</span>
+                <SourceBadge source={s.proxyInstagram} />
+              </span>
+              <input
+                className="text-input mono"
+                value={form.proxyInstagram}
+                onChange={(e) => setForm({ ...form, proxyInstagram: e.target.value })}
+                placeholder="留空则回退全局 HTTPS_PROXY"
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>TikTok 专用代理 (PROXY_TIKTOK)</span>
+                <SourceBadge source={s.proxyTiktok} />
+              </span>
+              <input
+                className="text-input mono"
+                value={form.proxyTiktok}
+                onChange={(e) => setForm({ ...form, proxyTiktok: e.target.value })}
+                placeholder="留空则回退全局 HTTPS_PROXY"
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>X / Twitter 专用代理 (PROXY_TWITTER)</span>
+                <SourceBadge source={s.proxyTwitter} />
+              </span>
+              <input
+                className="text-input mono"
+                value={form.proxyTwitter}
+                onChange={(e) => setForm({ ...form, proxyTwitter: e.target.value })}
+                placeholder="留空则回退全局 HTTPS_PROXY"
+              />
+            </label>
+          </div>
+
+          {/* 2. 媒体中转与安全策略 */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div>
+              <strong style={{ fontSize: '14px' }}>媒体中转（/media）与安全策略</strong>
+              <p className="muted" style={{ fontSize: '12px', marginTop: '4px' }}>
+                /media 默认免配密钥即生效，用于 B 站 Referer 透传与 YouTube 同 IP 中转（流式透传不落盘）；其余平台直链不经过服务器。
+              </p>
+            </div>
+
+            <label className="field" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
+              <span>
+                <span className="field__label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>启用 /media 流式中转</span>
+                  <SourceBadge source={s.mediaProxyEnabled} />
+                </span>
+                <span className="muted" style={{ fontSize: '12px' }}>关闭后完全不消耗服务器下载带宽，B 站/YouTube 返回原直链</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={form.mediaProxyEnabled}
+                onChange={(e) => setForm({ ...form, mediaProxyEnabled: e.target.checked })}
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>/media 并发上限 (1–20)</span>
+                <SourceBadge source={s.mediaProxyConcurrency} />
+              </span>
+              <input
+                className="text-input mono"
+                type="number"
+                min={1}
+                max={20}
+                value={form.mediaProxyConcurrency}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    mediaProxyConcurrency: Math.max(1, Math.min(20, Number(e.target.value) || 2)),
+                  })
+                }
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>固定中转签名密钥 (PROXY_SECRET，可选)</span>
+                <SourceBadge source={s.proxySecret} />
+              </span>
+              <input
+                className="text-input mono"
+                type="password"
+                value={form.proxySecret}
+                onChange={(e) => setForm({ ...form, proxySecret: e.target.value })}
+                placeholder="留空则每次启动自动生成随机密钥"
+              />
+            </label>
+
+            <label className="field" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
+              <span>
+                <span className="field__label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>/parse 强制校验 API 密钥</span>
+                  <SourceBadge source={s.requireApiKey} />
+                </span>
+                <span className="muted" style={{ fontSize: '12px' }}>建议保持开启，防止未授权方滥用解析与中转额度</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={form.requireApiKey}
+                onChange={(e) => setForm({ ...form, requireApiKey: e.target.checked })}
+              />
+            </label>
+
+            <label className="field" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
+              <span>
+                <span className="field__label" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>浏览器兜底开关 (BROWSER_FALLBACK)</span>
+                  <SourceBadge source={s.browserFallback} />
+                </span>
+                <span className="muted" style={{ fontSize: '12px' }}>轻量镜像（未装 Chromium）建议保持关闭</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={form.browserFallback}
+                onChange={(e) => setForm({ ...form, browserFallback: e.target.checked })}
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Instagram GraphQL doc_id (IG_GRAPHQL_DOC_ID)</span>
+                <SourceBadge source={s.igGraphqlDocId} />
+              </span>
+              <input
+                className="text-input mono"
+                value={form.igGraphqlDocId}
+                onChange={(e) => setForm({ ...form, igGraphqlDocId: e.target.value })}
+                placeholder="留空则走纯 HTTP embed 兜底"
+              />
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

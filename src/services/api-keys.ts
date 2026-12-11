@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { AppError } from '@/core/errors';
+import { settingsStore } from '@/infra/settings';
 
 export interface ApiKeyRecord {
   id: string;
@@ -161,9 +162,8 @@ export const apiKeyStore = new ApiKeyStore();
  * - 测试环境（NODE_ENV === 'test'）默认关闭以兼容既有路由回归测试，除非显式设置 REQUIRE_API_KEY=true
  */
 export function isApiKeyRequired(): boolean {
-  const env = (process.env.REQUIRE_API_KEY ?? '').trim().toLowerCase();
-  if (env === 'true' || env === '1') return true;
-  if (env === 'false' || env === '0') return false;
+  const override = settingsStore.isApiKeyRequiredOverride();
+  if (override !== undefined) return override;
   return !isTestEnv();
 }
 

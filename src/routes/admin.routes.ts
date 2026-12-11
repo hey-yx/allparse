@@ -11,6 +11,7 @@ import {
 import { apiKeyStore } from '@/services/api-keys';
 import { historyStore, type RangeKey } from '@/infra/history';
 import { getStatusSnapshot, runStatusProbeCycle } from '@/infra/status-monitor';
+import { settingsStore } from '@/infra/settings';
 import { clientIp } from '@/services/limiter';
 
 function requireAdmin(request: Request) {
@@ -84,4 +85,32 @@ export const adminRoutes = new Elysia({ prefix: '/admin' })
   .post('/status/probe', async ({ request }) => {
     requireAdmin(request);
     return ok(await runStatusProbeCycle());
-  });
+  })
+  .get('/settings', ({ request }) => {
+    requireAdmin(request);
+    return ok(settingsStore.snapshot());
+  })
+  .put(
+    '/settings',
+    ({ body, request }) => {
+      requireAdmin(request);
+      return ok(settingsStore.update(body));
+    },
+    {
+      body: t.Object({
+        httpsProxy: t.Optional(t.String()),
+        proxyYoutube: t.Optional(t.String()),
+        proxyInstagram: t.Optional(t.String()),
+        proxyTiktok: t.Optional(t.String()),
+        proxyTwitter: t.Optional(t.String()),
+        mediaProxyEnabled: t.Optional(t.Boolean()),
+        mediaProxyConcurrency: t.Optional(t.Number()),
+        proxySecret: t.Optional(t.String()),
+        requireApiKey: t.Optional(t.Boolean()),
+        browserFallback: t.Optional(t.Boolean()),
+        igGraphqlDocId: t.Optional(t.String()),
+        douyinUifid: t.Optional(t.String()),
+        douyinTtwid: t.Optional(t.String()),
+      }),
+    },
+  );

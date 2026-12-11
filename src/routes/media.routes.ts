@@ -5,11 +5,13 @@ import {
   allowedHosts,
   buildMediaResponseHeaders,
   fetchUpstream,
+  getMediaConcurrencyLimit,
+  isProxyConfigured,
   mediaConcurrency,
   verifyMediaSignature,
 } from '@/services/media-proxy';
 
-const PROXY_HINT = 'PROXY_SECRET 未配置，/media 中转未启用（可选增强）。直链仍是主路径。';
+const PROXY_HINT = '/media 中转当前已关闭（可在管理台「系统设置」开启，或移除 MEDIA_PROXY=off）。';
 
 /** Content-Disposition 文件名：标题清洗 + RFC 5987（中文文件名） */
 function contentDisposition(title: string, contentType: string): string | null {
@@ -23,16 +25,16 @@ function contentDisposition(title: string, contentType: string): string | null {
 }
 
 async function proxyMedia(request: Request, query: Record<string, string>): Promise<Response> {
-  // 未配置密钥：501 + 提示文案（可选增强未启用，走 envelope 错误信封）
-  if (!process.env.PROXY_SECRET) {
+  // 未启用中转：501 + 提示文案（走 envelope 错误信封）
+  if (!isProxyConfigured()) {
     throw new AppError('MEDIA_PROXY_DISABLED', PROXY_HINT);
   }
 
   const verified = verifyMediaSignature(query);
   const method = request.method === 'HEAD' ? 'HEAD' : 'GET';
 
-  // 并发上限 2：满了直接拒绝（客户端会重试），不排队占内存
-  if (mediaConcurrency.size >= 2) {
+  // 并发上限保护（默认 2，可在管理台「系统设置」或 MEDIA_PROXY_CONCURRENCY 调整）：满了直接拒绝，不排队占内存
+  if (mediaConcurrency.size >= getMediaConcurrencyLimit()) {
     throw new AppError('RATE_LIMITED', '中转并发已达上限，请稍后重试');
   }
 

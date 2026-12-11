@@ -9,13 +9,16 @@ import { observeParseDuration, recordCacheHit, recordParse, recordUpstreamError 
 import { historyStore } from '@/infra/history';
 import { apiKeyStore, extractApiKey, isApiKeyRequired } from '@/services/api-keys';
 import { findPlatform } from '@/platforms/hosts';
-import { resolveProxy } from '@/infra/proxy';
+import { proxyPool, resolveProxy } from '@/infra/proxy';
+import { settingsStore } from '@/infra/settings';
 import { signIpBoundLinks } from '@/services/media-proxy';
 import type { FetchCtx, Platform } from '@/types/platform';
 
-/** 浏览器兜底开关：默认开；BROWSER_FALLBACK=off（大小写不敏感）时全平台纯 HTTP */
+const OVERSEAS_PLATFORMS = new Set<Platform>(['youtube', 'instagram', 'tiktok', 'twitter']);
+
+/** 浏览器兜底开关：默认开；BROWSER_FALLBACK=off 或管理台关闭时全平台纯 HTTP */
 export function browserFallbackEnabled(): boolean {
-  return (process.env.BROWSER_FALLBACK ?? '').trim().toLowerCase() !== 'off';
+  return settingsStore.isBrowserFallbackEnabled();
 }
 
 /** 解析通道上下文：pino 子 logger（带 requestId），浏览器能力由 infra 注入 */
@@ -24,17 +27,17 @@ const httpCtx = (request: Request, platform: Platform | null): FetchCtx => ({
   channel: 'http',
   // 需要浏览器的平台（小红书）从这里拿页面操作能力；平台包不见 puppeteer。
   // BROWSER_FALLBACK=off：不注入浏览器能力，风控走 503 如实报错（纯 HTTP 部署，
-  // 免 Chrome 常驻内存；幂等读 env，测试里改环境变量后仍生效）
+  // 免 Chrome 常驻内存；幂等读 env/settings）
   browser: browserFallbackEnabled() ? browserGateway : undefined,
   logger: asFetchLogger(requestLogger(request)),
-  // 海外平台出站代理（PROXY_<PLATFORM> → HTTPS_PROXY 兜底）；
+  // 海外平台出站代理（管理台配置 > 环境变量，分平台 > 全局 HTTPS_PROXY）；
   // YouTube 直链绑 IP，/media 中转经 resolveProxy 同源取值；平台包不读 env
   proxyUrl: platform ? resolveProxy(platform) : undefined,
   // Instagram 匿名 GraphQL doc_id（轮换配置，平台包不读 env）；未配置时 IG adapter 给可懂报错
-  instagramDocId: process.env.IG_GRAPHQL_DOC_ID || undefined,
+  instagramDocId: settingsStore.getInstagramDocId(),
   // 抖音 L2 签名通道身份（uifid 浏览器一次性铸造；ttwid 可选，缺省平台侧现铸）；平台包不读 env
-  douyinUifid: process.env.DOUYIN_UIFID || undefined,
-  douyinTtwid: process.env.DOUYIN_TTWID || undefined,
+  douyinUifid: settingsStore.getDouyinUifid(),
+  douyinTtwid: settingsStore.getDouyinTtwid(),
 });
 
 const UPSTREAM_CODES = new Set(['UPSTREAM_ERROR', 'UPSTREAM_CHANGED', 'UPSTREAM_TIMEOUT', 'RISK_CONTROL']);
@@ -78,15 +81,30 @@ async function handleParse(
     return response;
   } catch (error) {
     const elapsed = performance.now() - startedAt;
-    const platform = guessPlatform(rawUrl) ?? 'unknown';
+    const guessed = guessPlatform(rawUrl);
+    const platform = guessed ?? 'unknown';
     const code = error instanceof AppError ? error.code : 'INTERNAL';
     const status = error instanceof AppError ? error.httpStatus : 500;
-    const message = error instanceof Error ? error.message : '内部错误';
+    let finalError = error;
+    if (
+      guessed &&
+      OVERSEAS_PLATFORMS.has(guessed) &&
+      (code === 'UPSTREAM_ERROR' || code === 'UPSTREAM_TIMEOUT') &&
+      proxyPool(guessed).length === 0
+    ) {
+      const hint = `（当前未配置海外出站代理，国内服务器请在管理台「系统设置」或 .env 中配置 HTTPS_PROXY / PROXY_${guessed.toUpperCase()}）`;
+      const baseMsg = error instanceof Error ? error.message : '上游请求失败';
+      finalError = new AppError(code, baseMsg.includes('海外出站代理') ? baseMsg : `${baseMsg}${hint}`, {
+        ...(error instanceof AppError ? error.detail : undefined),
+        missingProxy: true,
+      });
+    }
+    const message = finalError instanceof Error ? finalError.message : '内部错误';
     recordParse(platform, code);
     observeParseDuration(platform, elapsed);
     if (UPSTREAM_CODES.has(code)) recordUpstreamError(platform, code);
     historyStore.recordError(taskId, rawUrl, platform, status, code, message, elapsed);
-    throw error;
+    throw finalError;
   }
 }
 
