@@ -24,7 +24,6 @@
     "altcha-lib": "^2.10.0",
     "elysia": "^1.2.0",
     "impit": "^0.14.10",
-    "lru-cache": "^11.0.0",
     "pino": "^9.5.0",
     "puppeteer": "^24.1.0"
   }

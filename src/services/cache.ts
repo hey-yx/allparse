@@ -1,5 +1,3 @@
-import { LRUCache } from 'lru-cache';
-
 import { AppError } from '@/core/errors';
 import type { ParseResult } from '@/types/platform';
 
@@ -63,8 +61,33 @@ function negativeOf(err: unknown): ErrorEntry | null {
   return null;
 }
 
+/** Map 保持插入序：读命中时 delete+set 移到队尾，满了淘汰队首 = LRU；条目带绝对过期时间 */
+class TtlLru<V> {
+  private readonly map = new Map<string, { value: V; expiresAt: number }>();
+  constructor(private readonly max: number) {}
+
+  get(key: string): V | undefined {
+    const e = this.map.get(key);
+    if (!e) return undefined;
+    this.map.delete(key);
+    if (e.expiresAt <= Date.now()) return undefined;
+    this.map.set(key, e);
+    return e.value;
+  }
+
+  set(key: string, value: V, opts: { ttl: number }): void {
+    this.map.delete(key);
+    this.map.set(key, { value, expiresAt: Date.now() + opts.ttl });
+    if (this.map.size > this.max) this.map.delete(this.map.keys().next().value as string);
+  }
+
+  clear(): void {
+    this.map.clear();
+  }
+}
+
 export class ParseCache {
-  private readonly store = new LRUCache<string, Entry>({ max: MAX_ENTRIES });
+  private readonly store = new TtlLru<Entry>(MAX_ENTRIES);
   /** singleflight：同 key 并发只有一个在途解析 */
   private readonly inflight = new Map<string, Promise<ParseResult>>();
   /** 风控止血窗口时长（毫秒）；单测可注入短值验证过期恢复 */

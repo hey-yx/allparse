@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { breakerSnapshot } from '@/infra/channel-policy';
+import { logger } from '@/infra/logger';
 import { listAdapters } from '@/platforms/registry';
 import type { ParseResult, Platform } from '@/types/platform';
 
@@ -103,7 +104,12 @@ class HistoryStore {
     try {
       const parsed = JSON.parse(readFileSync(file, 'utf8'));
       this.entries = Array.isArray(parsed) ? (parsed as ParseTaskRecord[]) : [];
-    } catch {
+    } catch (err) {
+      // 文件损坏：保留原件供排查，再从空历史起步，避免下次 persist 静默覆盖
+      logger.error({ file, err: String(err) }, 'history file unreadable, starting empty');
+      try {
+        renameSync(file, `${file}.corrupt-${Date.now()}`);
+      } catch {}
       this.entries = [];
     }
   }
@@ -111,8 +117,21 @@ class HistoryStore {
   private persist(): void {
     const file = this.filePath;
     if (!file) return;
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(this.entries, null, 2), 'utf8');
+    // 写失败不能拖垮解析请求；tmp+rename 保证崩溃时不留半截 JSON
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      const tmp = `${file}.tmp`;
+      writeFileSync(tmp, JSON.stringify(this.entries), 'utf8');
+      renameSync(tmp, file);
+    } catch (err) {
+      logger.error({ file, err: String(err) }, 'history persist failed');
+    }
+  }
+
+  private push(entry: ParseTaskRecord): void {
+    this.entries.unshift(entry);
+    if (this.entries.length > MAX_RECORDS) this.entries.length = MAX_RECORDS;
+    this.persist();
   }
 
   recordSuccess(
@@ -146,11 +165,7 @@ class HistoryStore {
       },
       response: envelope,
     };
-    this.entries.unshift(entry);
-    if (this.entries.length > MAX_RECORDS) {
-      this.entries.length = MAX_RECORDS;
-    }
-    this.persist();
+    this.push(entry);
   }
 
   recordError(
@@ -184,11 +199,7 @@ class HistoryStore {
         error: { code, message },
       },
     };
-    this.entries.unshift(entry);
-    if (this.entries.length > MAX_RECORDS) {
-      this.entries.length = MAX_RECORDS;
-    }
-    this.persist();
+    this.push(entry);
   }
 
   listTasks(limit = 50): ParseTaskRecord[] {
