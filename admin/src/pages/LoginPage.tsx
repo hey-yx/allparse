@@ -1,3 +1,4 @@
+import { track } from '../lib/track';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@umami/react-zen';
 import 'altcha';
@@ -94,8 +95,10 @@ export function LoginPage({
         password,
         altchaPayload,
       });
+      track('管理台登录', { 结果: '成功' });
       onSuccess(res);
     } catch (err) {
+      track('管理台登录', { 结果: '失败' });
       setError(err instanceof Error ? err.message : '登录失败');
       setAltchaPayload('');
       widgetRef.current?.reset();

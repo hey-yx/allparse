@@ -1,3 +1,4 @@
+import { track } from '../lib/track';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
@@ -97,6 +98,7 @@ export function KeysPage({
     setError('');
     try {
       const created = await createApiKey(name, draftScopes);
+      track('创建API密钥', { 权限数: draftScopes.length });
       setRows((current) => [created.key, ...current]);
       setIssued({ full: created.secret, name: created.key.name });
       setSavedApiKey(created.secret);
@@ -112,6 +114,7 @@ export function KeysPage({
     if (!revokeTarget) return;
     try {
       const updated = await revokeApiKey(revokeTarget.id);
+      track('吊销API密钥');
       setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)));
       setRevokeTarget(null);
     } catch (err) {

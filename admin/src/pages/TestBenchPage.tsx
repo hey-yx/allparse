@@ -1,3 +1,4 @@
+import { track } from '../lib/track';
 import { useMemo, useState } from 'react';
 import { Button } from '@umami/react-zen';
 import { API_BASE, callApi, getSavedApiKey, setSavedApiKey } from '../lib/api';
@@ -134,6 +135,7 @@ export function TestBenchPage() {
       const envelope = parsed as { success?: boolean; data?: ParseData; cached?: boolean } | null;
       if (envelope?.success && envelope.data) {
         setData(envelope.data);
+        track('在线解析', { 结果: '成功', 平台: PLATFORM_NAMES[envelope.data.platform] ?? envelope.data.platform, 命中缓存: Boolean(envelope.cached) });
         setCached(Boolean(envelope.cached));
         setRawBody(response.body);
       } else {
@@ -148,6 +150,7 @@ export function TestBenchPage() {
       }
     } else {
       const envelope = parsed as { error?: { code?: string; message?: string; detail?: unknown } } | null;
+      track('在线解析', { 结果: '失败', 错误码: envelope?.error?.code ?? String(response.status) });
       setError({
         status: response.status,
         statusText: response.statusText,

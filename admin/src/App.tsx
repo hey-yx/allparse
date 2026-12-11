@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@umami/react-zen';
+import { PAGE_NAMES, track } from './lib/track';
 import { ApiPage } from './pages/ApiPage';
 import { KeysPage } from './pages/KeysPage';
 import { LoginPage } from './pages/LoginPage';
@@ -162,12 +163,14 @@ export default function App() {
   }, [refreshBackend]);
 
   function navigate(next: PageKey) {
+    track('切换页面', { 页面: PAGE_NAMES[next] ?? next });
     window.location.hash = `#/${next}`;
     setPage(next);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   async function handleLogout() {
+    track('退出登录');
     await logoutAdmin();
     setSession(null);
     setAuthed(false);
@@ -189,10 +192,12 @@ export default function App() {
     setUnlockError('');
     try {
       const next = await unlockFullMode(unlockPassword);
+      track('解锁完整模式', { 结果: '成功' });
       setSession(next);
       setUnlockOpen(false);
       setUnlockPassword('');
     } catch (err) {
+      track('解锁完整模式', { 结果: '失败' });
       setUnlockError(err instanceof Error ? err.message : '解锁失败');
     } finally {
       setUnlockLoading(false);
@@ -201,6 +206,7 @@ export default function App() {
 
   async function handleLockBack() {
     try {
+      track('切回预览模式');
       const next = await lockPreviewMode();
       setSession(next);
     } catch {
@@ -287,7 +293,11 @@ export default function App() {
 
           <button
             className="rail-theme"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            onClick={() => {
+              const nextTheme = theme === 'dark' ? 'light' : 'dark';
+              track('切换主题', { 主题: nextTheme === 'dark' ? '深色' : '浅色' });
+              setTheme(nextTheme);
+            }}
             aria-label={theme === 'dark' ? '切换到浅色' : '切换到深色'}
             title={theme === 'dark' ? '切换到浅色' : '切换到深色'}
           >
@@ -322,7 +332,11 @@ export default function App() {
             </button>
             <button
               className="rail-theme"
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              onClick={() => {
+              const nextTheme = theme === 'dark' ? 'light' : 'dark';
+              track('切换主题', { 主题: nextTheme === 'dark' ? '深色' : '浅色' });
+              setTheme(nextTheme);
+            }}
               aria-label={theme === 'dark' ? '切换到浅色' : '切换到深色'}
             >
               {theme === 'dark' ? <IconSun size={14} /> : <IconMoon size={14} />}
