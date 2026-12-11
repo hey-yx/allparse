@@ -344,47 +344,38 @@ export default function App() {
           </div>
         </header>
 
-        {(session?.previewMode || session?.previewEnvEnabled) && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              padding: '8px 14px',
-              borderRadius: 'var(--radius-card)',
-              border: '1px solid var(--line-weak)',
-              background: 'var(--sheet)',
-              fontSize: '12.5px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              <span className={`dot ${session.previewMode ? '' : 'dot--ok'}`} style={session.previewMode ? { background: 'var(--warning)' } : undefined} aria-hidden />
-              <span className="muted">
-                {session.previewMode
-                  ? '生产预览模式 · 仅可查看，禁止修改 API 密钥与系统设置'
-                  : '已解锁完整管理模式 · 当前可执行密钥签发与系统配置'}
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-              {session.previewMode ? (
-                session.canUnlock ? (
-                  <Button variant="outline" size="xs" onClick={openUnlockDialog}>
-                    解锁完整模式
-                  </Button>
-                ) : (
-                  <span className="mono muted" style={{ fontSize: '11px' }}>只读</span>
-                )
-              ) : (
-                <Button variant="ghost" size="xs" onClick={() => void handleLockBack()}>
-                  切回预览模式
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-
         <main className="stage__body">
+          {(session?.previewMode || session?.previewEnvEnabled) && (
+            <div className="preview-banner" role="status">
+              <div className="preview-banner__info">
+                <span
+                  className={`dot ${session.previewMode ? 'dot--warn' : 'dot--ok'}`}
+                  aria-hidden
+                />
+                <span className="muted">
+                  {session.previewMode
+                    ? '生产预览模式 · 仅可查看，禁止修改 API 密钥与系统设置'
+                    : '已解锁完整管理模式 · 当前可执行密钥签发与系统配置'}
+                </span>
+              </div>
+              <div className="preview-banner__actions">
+                {session.previewMode ? (
+                  session.canUnlock ? (
+                    <Button variant="outline" size="xs" onClick={openUnlockDialog}>
+                      解锁完整模式
+                    </Button>
+                  ) : (
+                    <span className="mono muted preview-banner__readonly">只读</span>
+                  )
+                ) : (
+                  <Button variant="ghost" size="xs" onClick={() => void handleLockBack()}>
+                    切回预览模式
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
           {page === 'overview' && <OverviewPage onRefresh={() => void refreshBackend()} />}
           {page === 'metrics' && <MetricsPage />}
           {page === 'status' && <StatusPage />}

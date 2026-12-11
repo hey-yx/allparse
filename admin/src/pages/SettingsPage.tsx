@@ -147,18 +147,7 @@ export function SettingsPage({
         </div>
 
         {previewMode && (
-          <div
-            style={{
-              padding: '10px 16px',
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-              background: 'var(--raised)',
-              borderBottom: '1px solid var(--line-weak)',
-            }}
-          >
+          <div className="sheet-banner">
             <span className="muted">当前为生产预览模式：敏感凭据已脱敏，且禁止修改系统设置。</span>
             {onRequestUnlock && (
               <Button variant="outline" size="xs" onClick={onRequestUnlock}>
