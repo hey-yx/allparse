@@ -236,10 +236,12 @@ export interface ApiKeyRow {
   id: string;
   name: string;
   prefix: string;
+  secret?: string;
   scopes: string[];
   createdAt: number;
   lastUsedAt: number | null;
   calls: number;
+  maxCalls?: number | null;
   status: 'active' | 'revoked';
 }
 

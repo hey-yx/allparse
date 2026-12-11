@@ -23,6 +23,7 @@ import {
   lockPreviewMode,
   logoutAdmin,
   readBackendState,
+  setSavedApiKey,
   setUnauthorizedHandler,
   unlockFullMode,
   type AdminMe,
@@ -384,6 +385,10 @@ export default function App() {
             <KeysPage
               previewMode={Boolean(session?.previewMode)}
               onRequestUnlock={session?.canUnlock ? openUnlockDialog : undefined}
+              onUseInBench={(secret) => {
+                setSavedApiKey(secret);
+                navigate('bench');
+              }}
             />
           )}
           {page === 'bench' && <TestBenchPage />}

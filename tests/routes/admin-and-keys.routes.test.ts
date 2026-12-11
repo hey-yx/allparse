@@ -9,6 +9,8 @@ import fixture from '../fixtures/douyin/aweme-video.json';
 const app = createApp();
 const realFetch = globalThis.fetch;
 const prevRequireKey = process.env.REQUIRE_API_KEY;
+const prevPreviewMode = process.env.PREVIEW_MODE;
+const prevPreviewMaxCalls = process.env.PREVIEW_KEY_MAX_CALLS;
 
 function stubDouyinFetch() {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -32,6 +34,10 @@ beforeEach(() => {
 afterEach(() => {
   if (prevRequireKey === undefined) delete process.env.REQUIRE_API_KEY;
   else process.env.REQUIRE_API_KEY = prevRequireKey;
+  if (prevPreviewMode === undefined) delete process.env.PREVIEW_MODE;
+  else process.env.PREVIEW_MODE = prevPreviewMode;
+  if (prevPreviewMaxCalls === undefined) delete process.env.PREVIEW_KEY_MAX_CALLS;
+  else process.env.PREVIEW_KEY_MAX_CALLS = prevPreviewMaxCalls;
 });
 
 afterAll(() => {
@@ -156,5 +162,109 @@ describe('API 密钥鉴权与管理端真实接口', () => {
     expect(res.status).toBe(403);
     const body = (await res.json()) as { error?: { code: string } };
     expect(body.error?.code).toBe('API_KEY_FORBIDDEN');
+  });
+
+  test('预览模式自动保留 3 个可复制体验密钥并限制单密钥调用次数', async () => {
+    process.env.PREVIEW_MODE = 'true';
+    process.env.PREVIEW_KEY_MAX_CALLS = '2';
+
+    const listRes = await app.handle(new Request('http://localhost/admin/keys'));
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      data: Array<{ id: string; secret?: string; maxCalls?: number | null; calls: number; status: string }>;
+    };
+    expect(listBody.data.length).toBe(3);
+    const first = listBody.data[0]!;
+    const second = listBody.data[1]!;
+    expect(first.secret?.startsWith('ak_live_')).toBe(true);
+    expect(first.maxCalls).toBe(2);
+
+    // 使用第一个体验密钥调用 2 次（成功）
+    for (let i = 0; i < 2; i++) {
+      const okRes = await app.handle(
+        new Request('http://localhost/parse', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${first.secret}`,
+            'x-real-ip': '10.9.0.5',
+          },
+          body: JSON.stringify({ url: `https://www.douyin.com/video/730000000000009901${i}` }),
+        }),
+      );
+      expect(okRes.status).toBe(200);
+    }
+
+    // 第 3 次达到上限，返回 429 RATE_LIMITED
+    const limitRes = await app.handle(
+      new Request('http://localhost/parse', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${first.secret}`,
+          'x-real-ip': '10.9.0.5',
+        },
+        body: JSON.stringify({ url: 'https://www.douyin.com/video/7300000000000099019' }),
+      }),
+    );
+    expect(limitRes.status).toBe(429);
+    const limitBody = (await limitRes.json()) as { error?: { code: string; message: string } };
+    expect(limitBody.error?.code).toBe('RATE_LIMITED');
+    expect(limitBody.error?.message).toContain('2/2');
+
+    // 第二个体验密钥仍可正常使用
+    const secondRes = await app.handle(
+      new Request('http://localhost/parse', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${second.secret}`,
+          'x-real-ip': '10.9.0.6',
+        },
+        body: JSON.stringify({ url: 'https://www.douyin.com/video/7300000000000099020' }),
+      }),
+    );
+    expect(secondRes.status).toBe(200);
+  });
+
+  test('创建带 maxCalls 限制的密钥在耗尽后拒绝继续调用', async () => {
+    const createRes = await app.handle(
+      new Request('http://localhost/admin/keys', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: '单次体验密钥', scopes: ['parse:read'], maxCalls: 1 }),
+      }),
+    );
+    expect(createRes.status).toBe(200);
+    const created = (await createRes.json()) as {
+      data: { key: { maxCalls?: number | null }; secret: string };
+    };
+    expect(created.data.key.maxCalls).toBe(1);
+
+    const firstCall = await app.handle(
+      new Request('http://localhost/parse', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${created.data.secret}`,
+          'x-real-ip': '10.9.0.7',
+        },
+        body: JSON.stringify({ url: 'https://www.douyin.com/video/7300000000000099030' }),
+      }),
+    );
+    expect(firstCall.status).toBe(200);
+
+    const secondCall = await app.handle(
+      new Request('http://localhost/parse', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${created.data.secret}`,
+          'x-real-ip': '10.9.0.7',
+        },
+        body: JSON.stringify({ url: 'https://www.douyin.com/video/7300000000000099031' }),
+      }),
+    );
+    expect(secondCall.status).toBe(429);
   });
 });

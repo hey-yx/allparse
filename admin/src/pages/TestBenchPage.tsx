@@ -1,7 +1,7 @@
 import { track } from '../lib/track';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@umami/react-zen';
-import { API_BASE, callApi, getSavedApiKey, setSavedApiKey } from '../lib/api';
+import { API_BASE, callApi, fetchKeys, getSavedApiKey, setSavedApiKey, type ApiKeyRow } from '../lib/api';
 import { PLATFORM_NAMES } from '../lib/docs';
 import { IconAlert, IconArrowUpRight, IconLink, IconPlay } from '../components/Icons';
 import { CopyButton } from '../components/ui';
@@ -96,6 +96,30 @@ export function TestBenchPage() {
   const [error, setError] = useState<ParseError | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [rawBody, setRawBody] = useState('');
+  const [previewKeys, setPreviewKeys] = useState<ApiKeyRow[]>([]);
+
+  const refreshPreviewKeys = useCallback(async (autoFillIfEmpty = false) => {
+    try {
+      const list = await fetchKeys();
+      const usable = list.filter((row) => Boolean(row.secret) && row.status === 'active');
+      setPreviewKeys(usable);
+      if (autoFillIfEmpty && !getSavedApiKey()) {
+        const firstAvailable = usable.find(
+          (row) => row.maxCalls == null || row.maxCalls <= 0 || row.calls < row.maxCalls,
+        );
+        if (firstAvailable?.secret) {
+          setApiKey(firstAvailable.secret);
+          setSavedApiKey(firstAvailable.secret);
+        }
+      }
+    } catch {
+      // ignore fetch errors for preview key convenience
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshPreviewKeys(true);
+  }, [refreshPreviewKeys]);
 
   const platformName = data ? PLATFORM_NAMES[data.platform] ?? data.platform : '';
   const assetCount = data?.assets?.length ?? 0;
@@ -165,6 +189,9 @@ export function TestBenchPage() {
       setRawBody(response.body);
     }
     setLoading(false);
+    if (previewKeys.length > 0) {
+      void refreshPreviewKeys(false);
+    }
   }
 
   return (
@@ -192,6 +219,35 @@ export function TestBenchPage() {
                 autoComplete="off"
               />
             </label>
+
+            {previewKeys.length > 0 && (
+              <div className="example-row" aria-label="可用体验密钥">
+                <span className="example-row__label">体验密钥</span>
+                {previewKeys.map((item) => {
+                  const exhausted =
+                    typeof item.maxCalls === 'number' && item.maxCalls > 0 && item.calls >= item.maxCalls;
+                  const active = Boolean(item.secret && apiKey.trim() === item.secret);
+                  const quotaText =
+                    item.maxCalls != null ? `${item.calls}/${item.maxCalls}` : `${item.calls} 次`;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`example-link ${active ? 'is-active' : ''}`}
+                      disabled={exhausted}
+                      title={exhausted ? `${item.name} 已用完配额` : `填入 ${item.name}`}
+                      onClick={() => {
+                        if (!item.secret) return;
+                        setApiKey(item.secret);
+                        setSavedApiKey(item.secret);
+                      }}
+                    >
+                      {item.name} · {quotaText}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <label className="field">
               <span className="field__label">分享链接</span>
@@ -383,7 +439,11 @@ export function TestBenchPage() {
                 <span className="result-error__ms mono">{error.ms}ms</span>
               </div>
               <p className="result-error__message">{error.message}</p>
-              <p className="result-error__hint">{ERROR_HINTS[error.code] ?? '按状态码与错误码查接口文档。'}</p>
+              <p className="result-error__hint">
+                {error.code === 'RATE_LIMITED' && error.message.includes('调用次数已达上限')
+                  ? '当前密钥已用完配额，请切换到其他可用体验密钥或解锁完整模式新建密钥。'
+                  : ERROR_HINTS[error.code] ?? '按状态码与错误码查接口文档。'}
+              </p>
               {error.detail !== undefined && (
                 <details className="raw-block">
                   <summary>错误详情</summary>

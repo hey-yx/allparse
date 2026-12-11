@@ -96,13 +96,14 @@ export const adminRoutes = new Elysia({ prefix: '/admin' })
     '/keys',
     ({ body, request }) => {
       requireFullAdmin(request);
-      const created = apiKeyStore.create(body.name, body.scopes);
+      const created = apiKeyStore.create(body.name, body.scopes, { maxCalls: body.maxCalls });
       return ok(created);
     },
     {
       body: t.Object({
         name: t.String({ minLength: 1 }),
         scopes: t.Array(t.String(), { minItems: 1 }),
+        maxCalls: t.Optional(t.Nullable(t.Number({ minimum: 1 }))),
       }),
     },
   )

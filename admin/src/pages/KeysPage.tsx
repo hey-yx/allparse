@@ -32,9 +32,11 @@ function formatDateTime(ts: number): string {
 export function KeysPage({
   previewMode = false,
   onRequestUnlock,
+  onUseInBench,
 }: {
   previewMode?: boolean;
   onRequestUnlock?: () => void;
+  onUseInBench?: (secret: string) => void;
 }) {
   const [rows, setRows] = useState<ApiKeyRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -138,7 +140,7 @@ export function KeysPage({
 
         {previewMode && (
           <div className="sheet-banner">
-            <span className="muted">当前为生产预览模式，禁止新建或吊销 API 密钥。</span>
+            <span className="muted">当前为生产预览模式，禁止新建或吊销密钥；下方保留了带调用次数限制的体验密钥，可复制或直接去测试台使用。</span>
             {onRequestUnlock && (
               <Button variant="outline" size="xs" onClick={onRequestUnlock}>
                 解锁完整模式
@@ -181,51 +183,72 @@ export function KeysPage({
                   </td>
                 </tr>
               ) : (
-                rows.map((row) => (
-                  <tr key={row.id} className={row.status === 'revoked' ? 'is-revoked' : ''}>
-                    <td>
-                      <span className="key-name" title={row.name}>
-                        <IconKey size={13} className="key-name__icon" />
-                        {row.name}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="prefix-cell">
-                        <span className="mono">{row.prefix}</span>
-                        <span className="mono prefix-cell__mask">••••</span>
-                        <CopyButton value={row.prefix} compact variant="ghost" label="复制前缀" />
-                      </span>
-                    </td>
-                    <td className="col-scopes">
-                      <span className="scope-text">{(row.scopes ?? []).map((scope) => SCOPE_LABELS[scope] ?? scope).join(' / ')}</span>
-                    </td>
-                    <td className="col-created muted">{formatDateTime(row.createdAt)}</td>
-                    <td className="col-last-used muted">{row.lastUsedAt ? formatDateTime(row.lastUsedAt) : '尚未使用'}</td>
-                    <td className="num col-calls">{num(row.calls ?? 0)}</td>
-                    <td>
-                      <span className={`state-text ${row.status === 'active' ? 'is-ok' : 'is-muted'}`}>
-                        <span className="status-dot" aria-hidden />
-                        {row.status === 'active' ? '启用' : '已吊销'}
-                      </span>
-                    </td>
-                    <td className="num">
-                      {row.status === 'active' ? (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          disabled={previewMode}
-                          title={previewMode ? '预览模式禁止吊销密钥' : undefined}
-                          onClick={() => setRevokeTarget(row)}
+                rows.map((row) => {
+                  const exhausted =
+                    row.status === 'active' &&
+                    typeof row.maxCalls === 'number' &&
+                    row.maxCalls > 0 &&
+                    row.calls >= row.maxCalls;
+                  const usableSecret = row.status === 'active' && !exhausted ? row.secret : undefined;
+                  return (
+                    <tr key={row.id} className={row.status === 'revoked' || exhausted ? 'is-revoked' : ''}>
+                      <td>
+                        <span className="key-name" title={row.name}>
+                          <IconKey size={13} className="key-name__icon" />
+                          {row.name}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="prefix-cell">
+                          <span className="mono">{row.prefix}</span>
+                          <span className="mono prefix-cell__mask">••••</span>
+                          <CopyButton
+                            value={row.secret ?? row.prefix}
+                            compact
+                            variant="ghost"
+                            label={row.secret ? '复制完整密钥' : '复制前缀'}
+                          />
+                        </span>
+                      </td>
+                      <td className="col-scopes">
+                        <span className="scope-text">{(row.scopes ?? []).map((scope) => SCOPE_LABELS[scope] ?? scope).join(' / ')}</span>
+                      </td>
+                      <td className="col-created muted">{formatDateTime(row.createdAt)}</td>
+                      <td className="col-last-used muted">{row.lastUsedAt ? formatDateTime(row.lastUsedAt) : '尚未使用'}</td>
+                      <td className="num col-calls">
+                        {row.maxCalls != null ? `${num(row.calls ?? 0)} / ${num(row.maxCalls)}` : num(row.calls ?? 0)}
+                      </td>
+                      <td>
+                        <span
+                          className={`state-text ${
+                            row.status === 'revoked' ? 'is-muted' : exhausted ? 'is-warn' : 'is-ok'
+                          }`}
                         >
-                          <IconTrash size={13} />
-                          吊销
-                        </Button>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                          <span className="status-dot" aria-hidden />
+                          {row.status === 'revoked' ? '已吊销' : exhausted ? '已耗尽' : '启用'}
+                        </span>
+                      </td>
+                      <td className="num">
+                        <span className="keys-actions">
+                          {usableSecret && onUseInBench && (
+                            <Button variant="outline" size="xs" onClick={() => onUseInBench(usableSecret)}>
+                              去使用
+                            </Button>
+                          )}
+                          {row.status === 'active' && !previewMode && (
+                            <Button variant="ghost" size="xs" onClick={() => setRevokeTarget(row)}>
+                              <IconTrash size={13} />
+                              吊销
+                            </Button>
+                          )}
+                          {!(usableSecret && onUseInBench) && !(row.status === 'active' && !previewMode) && (
+                            <span className="muted">—</span>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

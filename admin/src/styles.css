@@ -1616,6 +1616,21 @@ button:active:not(:disabled) {
   color: var(--text-faint);
 }
 
+.keys-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.state-text.is-warn {
+  color: var(--warn, #b45309);
+}
+
+.state-text.is-warn .status-dot {
+  background: var(--warn, #b45309);
+}
+
 .state-text {
   display: inline-flex;
   align-items: center;
@@ -1741,8 +1756,19 @@ button:active:not(:disabled) {
   cursor: pointer;
 }
 
+.example-link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.example-link.is-active {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--raised);
+}
+
 @media (hover: hover) {
-  .example-link:hover {
+  .example-link:not(:disabled):hover {
     border-color: var(--line);
     background: var(--raised);
   }

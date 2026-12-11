@@ -3,20 +3,33 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { AppError } from '@/core/errors';
 import { settingsStore } from '@/infra/settings';
+import { isPreviewModeEnabled } from '@/services/admin-auth';
 
 export interface ApiKeyRecord {
   id: string;
   name: string;
   prefix: string;
   secretHash: string;
+  previewSecret?: string;
   scopes: string[];
   createdAt: number;
   lastUsedAt: number | null;
   calls: number;
+  maxCalls?: number | null;
   status: 'active' | 'revoked';
 }
 
-export type PublicApiKey = Omit<ApiKeyRecord, 'secretHash'>;
+export type PublicApiKey = Omit<ApiKeyRecord, 'secretHash' | 'previewSecret'> & {
+  secret?: string;
+};
+
+const PREVIEW_KEY_COUNT = 3;
+const DEFAULT_PREVIEW_KEY_MAX_CALLS = 100;
+
+function previewKeyMaxCalls(): number {
+  const raw = Number(process.env.PREVIEW_KEY_MAX_CALLS);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_PREVIEW_KEY_MAX_CALLS;
+}
 
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -45,7 +58,10 @@ function generateSecret(): { secret: string; prefix: string } {
 }
 
 function toPublic(row: ApiKeyRecord): PublicApiKey {
-  const { secretHash: _secretHash, ...rest } = row;
+  const { secretHash: _secretHash, previewSecret, ...rest } = row;
+  if (previewSecret && row.status === 'active' && isPreviewModeEnabled()) {
+    return { ...rest, secret: previewSecret };
+  }
   return rest;
 }
 
@@ -59,19 +75,49 @@ class ApiKeyStore {
   }
 
   private ensureLoaded(): void {
-    if (this.loaded) return;
-    this.loaded = true;
-    const file = this.filePath;
-    if (!file || !existsSync(file)) {
-      this.rows = [];
-      return;
+    if (!this.loaded) {
+      this.loaded = true;
+      const file = this.filePath;
+      if (!file || !existsSync(file)) {
+        this.rows = [];
+      } else {
+        try {
+          const parsed = JSON.parse(readFileSync(file, 'utf8'));
+          this.rows = Array.isArray(parsed) ? (parsed as ApiKeyRecord[]) : [];
+        } catch {
+          this.rows = [];
+        }
+      }
     }
-    try {
-      const parsed = JSON.parse(readFileSync(file, 'utf8'));
-      this.rows = Array.isArray(parsed) ? (parsed as ApiKeyRecord[]) : [];
-    } catch {
-      this.rows = [];
+    if (isPreviewModeEnabled()) {
+      this.ensurePreviewKeys();
     }
+  }
+
+  private ensurePreviewKeys(): void {
+    const existingPreviewCount = this.rows.filter((r) => Boolean(r.previewSecret)).length;
+    if (existingPreviewCount >= PREVIEW_KEY_COUNT) return;
+
+    const maxCalls = previewKeyMaxCalls();
+    const toAdd = PREVIEW_KEY_COUNT - existingPreviewCount;
+    for (let i = 0; i < toAdd; i++) {
+      const index = existingPreviewCount + i + 1;
+      const { secret, prefix } = generateSecret();
+      this.rows.push({
+        id: `key_preview_${index}_${randomBytes(4).toString('hex')}`,
+        name: `预览体验密钥 #${index}`,
+        prefix,
+        secretHash: sha256(secret),
+        previewSecret: secret,
+        scopes: ['parse:read', 'media:proxy'],
+        createdAt: Date.now(),
+        lastUsedAt: null,
+        calls: 0,
+        maxCalls,
+        status: 'active',
+      });
+    }
+    this.persist();
   }
 
   private persist(): void {
@@ -86,7 +132,11 @@ class ApiKeyStore {
     return this.rows.map(toPublic);
   }
 
-  create(name: string, scopes: string[]): { key: PublicApiKey; secret: string } {
+  create(
+    name: string,
+    scopes: string[],
+    options?: { maxCalls?: number | null },
+  ): { key: PublicApiKey; secret: string } {
     this.ensureLoaded();
     const cleanName = name.trim();
     if (!cleanName) {
@@ -96,6 +146,11 @@ class ApiKeyStore {
     if (cleanScopes.length === 0) {
       throw new AppError('INVALID_URL', '至少需要选择一个权限范围');
     }
+    const rawMaxCalls = options?.maxCalls;
+    const maxCalls =
+      typeof rawMaxCalls === 'number' && Number.isFinite(rawMaxCalls) && rawMaxCalls > 0
+        ? Math.floor(rawMaxCalls)
+        : null;
 
     const { secret, prefix } = generateSecret();
     const record: ApiKeyRecord = {
@@ -107,6 +162,7 @@ class ApiKeyStore {
       createdAt: Date.now(),
       lastUsedAt: null,
       calls: 0,
+      ...(maxCalls !== null ? { maxCalls } : {}),
       status: 'active',
     };
     this.rows.unshift(record);
@@ -140,6 +196,13 @@ class ApiKeyStore {
     }
     if (!found.scopes.includes(requiredScope)) {
       throw new AppError('API_KEY_FORBIDDEN', `当前密钥缺少 ${requiredScope} 权限`, { scope: requiredScope });
+    }
+    if (typeof found.maxCalls === 'number' && found.maxCalls > 0 && found.calls >= found.maxCalls) {
+      throw new AppError(
+        'RATE_LIMITED',
+        `API 密钥调用次数已达上限 (${found.calls}/${found.maxCalls})，请更换其他可用密钥`,
+        { keyId: found.id, calls: found.calls, maxCalls: found.maxCalls },
+      );
     }
     found.calls += 1;
     found.lastUsedAt = Date.now();
