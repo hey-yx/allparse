@@ -226,14 +226,15 @@ class HistoryStore {
         buckets[idx]!.cached += 1;
         cachedCount += 1;
         okCount += 1;
+        durations.push(item.ms);
       } else if (item.state === 'ok') {
         buckets[idx]!.live += 1;
         liveCount += 1;
         okCount += 1;
+        durations.push(item.ms);
       } else {
         buckets[idx]!.live += 1;
       }
-      durations.push(item.ms);
     }
 
     durations.sort((a, b) => a - b);
@@ -250,7 +251,10 @@ class HistoryStore {
 
     const platforms = ALL_PLATFORMS.map((platform) => {
       const rows = inRange.filter((item) => item.platform === platform);
-      const pDurations = rows.map((r) => r.ms).sort((a, b) => a - b);
+      const pDurations = rows
+        .filter((r) => r.state !== 'error')
+        .map((r) => r.ms)
+        .sort((a, b) => a - b);
       const pP95 =
         pDurations.length > 0
           ? pDurations[Math.min(pDurations.length - 1, Math.floor(pDurations.length * 0.95))]!
