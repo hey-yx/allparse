@@ -20,29 +20,30 @@ RUN case "$TARGETARCH" in \
  && bun build ./src/index.ts --compile --minify --target="$TARGET" --outfile ./out/server
 
 FROM alpine:3.22
-# chromium 自带 nss/freetype/harfbuzz/fontconfig，只需补证书和 init。
-# 无头解析用不到的部分同层删掉（不进镜像）：mesa/LLVM 软渲染栈（chromium NEEDED 闭包不含，
-# 仅 libgbm 运行期 dlopen）、系统 ICU（chromium 内置）、ANGLE/SwiftShader、locales、图标主题、
-# mime/pci 等数据。逐项删除后容器内实测小红书浏览器通道解析仍成功（video+album）。
+# 默认构建纯 HTTP 轻量镜像（无 Chromium，约 60MB）；如需浏览器兜底（如小红书风控）可传 --build-arg WITH_CHROMIUM=true
 # apk 走国内镜像（dl-cdn 实测 14KB/s，构建 --build-arg ALPINE_MIRROR= 可换回官方源）
 ARG ALPINE_MIRROR=mirrors.aliyun.com
+ARG WITH_CHROMIUM=false
 RUN sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories \
- && apk add --no-cache chromium ca-certificates tini \
- && rm -rf \
-      /usr/lib/libLLVM* /usr/lib/libgallium* /usr/lib/gallium-pipe \
-      /usr/lib/libSPIRV-Tools.so* /usr/lib/dri \
-      /usr/share/icu /usr/lib/libicu*.so* \
-      /usr/share/misc/magic.mgc /usr/lib/libmagic.so* \
-      /usr/share/mime /usr/share/X11 /usr/share/icons /usr/share/themes \
-      /usr/lib/gtk-3.0 /usr/lib/gdk-pixbuf-2.0 \
-      /usr/lib/girepository-1.0 /usr/share/hwdata \
-      /usr/lib/pipewire-0.3 /usr/lib/spa-0.2 \
-      /usr/share/xml /usr/share/udhcpc /usr/share/thumbnailers \
-      /usr/share/metainfo /usr/share/pkgconfig /usr/share/gtk-doc \
-      /usr/lib/chromium/libEGL.so /usr/lib/chromium/libGLESv2.so \
-      /usr/lib/chromium/libvulkan.so.1 /usr/lib/chromium/chrome_200_percent.pak \
- && find /usr/lib/chromium/locales -type f ! -name 'en-US.pak' ! -name 'zh-CN.pak' -delete \
- && find /usr/share/fonts/opensans -type f ! -name 'OpenSans-Regular.ttf' -delete \
+ && apk add --no-cache ca-certificates tini \
+ && if [ "$WITH_CHROMIUM" = "true" ]; then \
+      apk add --no-cache chromium \
+      && rm -rf \
+           /usr/lib/libLLVM* /usr/lib/libgallium* /usr/lib/gallium-pipe \
+           /usr/lib/libSPIRV-Tools.so* /usr/lib/dri \
+           /usr/share/icu /usr/lib/libicu*.so* \
+           /usr/share/misc/magic.mgc /usr/lib/libmagic.so* \
+           /usr/share/mime /usr/share/X11 /usr/share/icons /usr/share/themes \
+           /usr/lib/gtk-3.0 /usr/lib/gdk-pixbuf-2.0 \
+           /usr/lib/girepository-1.0 /usr/share/hwdata \
+           /usr/lib/pipewire-0.3 /usr/lib/spa-0.2 \
+           /usr/share/xml /usr/share/udhcpc /usr/share/thumbnailers \
+           /usr/share/metainfo /usr/share/pkgconfig /usr/share/gtk-doc \
+           /usr/lib/chromium/libEGL.so /usr/lib/chromium/libGLESv2.so \
+           /usr/lib/chromium/libvulkan.so.1 /usr/lib/chromium/chrome_200_percent.pak \
+      && find /usr/lib/chromium/locales -type f ! -name 'en-US.pak' ! -name 'zh-CN.pak' -delete \
+      && find /usr/share/fonts/opensans -type f ! -name 'OpenSans-Regular.ttf' -delete \
+    ; fi \
  && addgroup -S app && adduser -S -G app -u 10001 app
 ENV NODE_ENV=production \
     PORT=7777 \

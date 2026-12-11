@@ -71,6 +71,7 @@ Prerequisites: [Bun](https://bun.sh) 1.2+.
 ```bash
 git clone https://github.com/hey-yx/allparse.git
 cd allparse
+cp .env.example .env                 # optional; built-in defaults work out of the box
 bun install
 bun dev                              # start backend (default port 7777)
 curl http://127.0.0.1:7777/health    # returns {"status":"ok",...} when ready
@@ -96,10 +97,11 @@ curl -X POST http://127.0.0.1:7777/parse \
 ### Docker Deployment
 
 ```bash
+cp .env.example .env   # optional; starts with built-in defaults if omitted (change ADMIN_PASSWORD in production)
 docker compose up -d --build
 ```
 
-Exposes port `7777` by default (override with `APP_PORT=7778 docker compose up -d --build`). Multi-stage `alpine:3.22` image (~495MB arm64 / ~527MB amd64) with Chromium pre-installed for browser fallback.
+Exposes port `7777` by default (override with `APP_PORT=7778 docker compose up -d --build`). Multi-stage `alpine:3.22` image, pure-HTTP by default without Chromium; pass `--build-arg WITH_CHROMIUM=true` if browser fallback is needed.
 
 ## API Overview
 

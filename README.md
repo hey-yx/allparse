@@ -71,6 +71,7 @@ ALLParse 是一个面向 9 个主流内容平台的无水印解析服务与可�
 ```bash
 git clone https://github.com/hey-yx/allparse.git
 cd allparse
+cp .env.example .env                 # 可选；不复制也会使用内置默认配置直接启动
 bun install
 bun dev                              # 启动后端（默认端口 7777）
 curl http://127.0.0.1:7777/health    # 返回 {"status":"ok",...} 即就绪
@@ -96,10 +97,11 @@ curl -X POST http://127.0.0.1:7777/parse \
 ### Docker 部署
 
 ```bash
+cp .env.example .env   # 可选；不创建 .env 也能直接启动，生产环境建议修改 ADMIN_PASSWORD
 docker compose up -d --build
 ```
 
-默认暴露 `7777` 端口（可通过 `APP_PORT=7778 docker compose up -d --build` 修改）。镜像基于 `alpine:3.22` 多阶段构建（arm64 约 495MB / amd64 约 527MB），内置 Chromium 用于浏览器兜底路径。
+默认暴露 `7777` 端口（可通过 `APP_PORT=7778 docker compose up -d --build` 修改）。镜像基于 `alpine:3.22` 多阶段构建，默认不含 Chromium（纯 HTTP 轻量镜像）；如需启用浏览器兜底，可传 `--build-arg WITH_CHROMIUM=true` 构建。
 
 ## API 概览
 
