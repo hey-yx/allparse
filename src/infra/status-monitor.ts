@@ -104,7 +104,7 @@ const SPECS: ProbeSpec[] = [
     buildRequest: () =>
       new Request('http://internal/parse', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-real-ip': '127.0.0.250' },
+        headers: { 'content-type': 'application/json', 'x-real-ip': '127.0.0.250', 'x-allparse-probe': '1' },
         body: JSON.stringify({ url: 'https://v.douyin.com/probe/' }),
       }),
     evaluate: (status, _ms, _text, json) => {
@@ -163,7 +163,10 @@ const SPECS: ProbeSpec[] = [
     method: 'GET',
     path: '/media',
     intervalSec: 600,
-    buildRequest: () => new Request('http://internal/media?u=https://example.com/a.mp4'),
+    buildRequest: () =>
+      new Request(
+        'http://internal/media?u=aHR0cHM6Ly9leGFtcGxlLmNvbS9hLm1wNA&exp=9999999999&sig=00000000000000000000000000000000',
+      ),
     evaluate: (status, _ms, _text, json) => {
       const body = json as { error?: { code?: string } } | null;
       const code = body?.error?.code ?? '';

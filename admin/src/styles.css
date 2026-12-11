@@ -982,15 +982,30 @@ button:active:not(:disabled) {
   flex-shrink: 0;
 }
 
+.media-stage__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.media-stage__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
 .media-stage__code {
   font-size: 12px;
   font-weight: 600;
   color: var(--danger-text);
+  white-space: nowrap;
 }
 
 .media-stage__info p {
-  margin: 4px 0 6px;
+  margin: 4px 0 0;
   font-size: 13px;
+  word-break: break-word;
 }
 
 /* 键值对元数据列表 */

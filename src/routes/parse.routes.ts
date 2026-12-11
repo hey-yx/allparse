@@ -66,6 +66,7 @@ async function handleParse(
   }
   const startedAt = performance.now();
   const taskId = reqIdOf(request);
+  const isInternalProbe = request.headers.get('x-allparse-probe') === '1';
   try {
     // 缓存/singleflight 在 parseUrl 内部（cache.wrap 包住上游 fetch+parse）
     const { result, cached } = await parseUrl(rawUrl, ctx);
@@ -77,7 +78,9 @@ async function handleParse(
     // 未配 PROXY_SECRET 或无绑 IP 直链时原样返回，直链主路径不受影响
     const out = signIpBoundLinks(result, new URL(request.url).origin);
     const response = { ...ok(out), cached };
-    historyStore.recordSuccess(taskId, rawUrl, out, cached, elapsed, response);
+    if (!isInternalProbe) {
+      historyStore.recordSuccess(taskId, rawUrl, out, cached, elapsed, response);
+    }
     return response;
   } catch (error) {
     const elapsed = performance.now() - startedAt;
@@ -103,7 +106,9 @@ async function handleParse(
     recordParse(platform, code);
     observeParseDuration(platform, elapsed);
     if (UPSTREAM_CODES.has(code)) recordUpstreamError(platform, code);
-    historyStore.recordError(taskId, rawUrl, platform, status, code, message, elapsed);
+    if (!isInternalProbe) {
+      historyStore.recordError(taskId, rawUrl, platform, status, code, message, elapsed);
+    }
     throw finalError;
   }
 }

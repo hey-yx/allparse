@@ -197,9 +197,11 @@ export function OverviewPage({ onRefresh }: { onRefresh: () => void }) {
                       <IconAlert size={20} />
                     </div>
                     <div className="media-stage__info">
-                      <span className="mono media-stage__code">{activeTask.error ?? 'ERROR'}</span>
+                      <div className="media-stage__head">
+                        <span className="mono media-stage__code">{activeTask.error ?? 'ERROR'}</span>
+                        <span className="mono muted">HTTP {activeTask.statusCode}</span>
+                      </div>
                       <p>{activeTask.errorMessage ?? '解析失败'}</p>
-                      <span className="mono muted">HTTP {activeTask.statusCode}</span>
                     </div>
                   </div>
                 ) : (
