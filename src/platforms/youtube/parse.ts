@@ -73,13 +73,19 @@ function fmtUrl(f: YtFormat): string {
   return f.url ?? '';
 }
 
-/** 同档位多编码（avc1/vp9/av1）取 mp4 优先、其次码率最高 */
+/** 视频档位排序：分辨率最高优先 → 同分辨率含音轨合并档优先 → mp4 优先 → 码率最高 */
+function compareVideoFormat(a: YtFormat, b: YtFormat): number {
+  const hd = (b.height ?? 0) - (a.height ?? 0);
+  if (hd !== 0) return hd;
+  const mux = Number(hasAudio(b)) - Number(hasAudio(a));
+  if (mux !== 0) return mux;
+  const mp4 = Number(isMp4(b)) - Number(isMp4(a));
+  if (mp4 !== 0) return mp4;
+  return (b.bitrate ?? 0) - (a.bitrate ?? 0);
+}
+
 function pickBest(list: YtFormat[]): YtFormat | undefined {
-  return [...list].sort((a, b) => {
-    const mp4 = Number(isMp4(b)) - Number(isMp4(a));
-    if (mp4 !== 0) return mp4;
-    return (b.bitrate ?? 0) - (a.bitrate ?? 0);
-  })[0];
+  return [...list].sort(compareVideoFormat)[0];
 }
 
 /** googlevideo 直链的 expire= 参数是过期 Unix 秒（10 位），读不出返回 undefined */
@@ -117,17 +123,13 @@ export function parseYoutube(raw: RawPayload, input: { id: string }): ParseResul
     throw new AppError('UPSTREAM_CHANGED', 'YouTube 响应没有可用格式');
   }
 
-  // 进度性合并档（含音轨的 mp4，免合成直出）优先；否则 DASH 视频 + 伴音轨
+  // 最高画质优先（4K/2K/1080p DASH 视频 + 伴音轨），同分辨率下含音轨合并档优先
   const muxed = all.filter((f) => isMp4(f) && hasAudio(f));
-  const videoOnly = all.filter((f) => !hasAudio(f));
+  const videoOnly = all.filter((f) => (f.mimeType ?? '').startsWith('video/') && !hasAudio(f));
   const audioOnly = all.filter((f) => (f.mimeType ?? '').startsWith('audio/'));
 
-  let primary: YtFormat | undefined;
-  if (muxed.length > 0) {
-    primary = pickBest(muxed);
-  } else {
-    primary = pickBest(videoOnly);
-  }
+  const allVideos = [...videoOnly, ...muxed];
+  const primary = pickBest(allVideos);
   if (!primary || !fmtUrl(primary)) {
     throw new AppError('UPSTREAM_CHANGED', 'YouTube 无可用视频流');
   }
@@ -140,17 +142,13 @@ export function parseYoutube(raw: RawPayload, input: { id: string }): ParseResul
     return (b.bitrate ?? 0) - (a.bitrate ?? 0);
   })[0];
 
-  // 其余清晰度进 variants：一档一位（同档位多编码取 mp4/bitrate 最高），主 URL 所在档位不重复
+  // 其余清晰度进 variants：一档一位（同档位多编码取最优），主 URL 所在档位不重复
   const byTier = new Map<number, YtFormat>();
-  for (const f of [...muxed, ...videoOnly]) {
+  for (const f of allVideos) {
     const key = f.height ?? -1;
     if (key === (primary.height ?? -1)) continue;
     const cur = byTier.get(key);
-    if (
-      !cur ||
-      Number(isMp4(f)) > Number(isMp4(cur)) ||
-      (isMp4(f) === isMp4(cur) && (f.bitrate ?? 0) > (cur.bitrate ?? 0))
-    ) {
+    if (!cur || compareVideoFormat(f, cur) < 0) {
       byTier.set(key, f);
     }
   }

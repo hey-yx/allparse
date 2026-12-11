@@ -4,6 +4,7 @@ import { listSigners } from '@/core/signers';
 import { ok } from '@/core/envelope';
 import { metrics, recordChannelBreaker } from '@/infra/metrics';
 import { breakerSnapshot } from '@/infra/channel-policy';
+import { getAppVersion } from '@/core/version';
 import type { Platform } from '@/types/platform';
 
 const ALL_PLATFORMS: Platform[] = [
@@ -35,9 +36,9 @@ export const opsRoutes = new Elysia()
     const n = listAdapters().length;
     if (n === 0) {
       set.status = 503;
-      return { status: 'degraded', platforms: 0 };
+      return { status: 'degraded', platforms: 0, version: getAppVersion() };
     }
-    return { status: 'ready', platforms: n };
+    return { status: 'ready', platforms: n, version: getAppVersion() };
   })
   // 平台自描述（调试与文档用；统一信封）
   .get('/platforms', () =>

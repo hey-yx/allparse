@@ -132,6 +132,7 @@ export interface BackendState {
   checking: boolean;
   latency: number | null;
   platformCount: number | null;
+  version: string | null;
   status: string;
   checkedAt: string | null;
 }
@@ -140,16 +141,27 @@ export async function readBackendState(): Promise<BackendState> {
   const at = new Date().toLocaleTimeString('zh-CN', { hour12: false });
   const health = await callApi('/health', { timeoutMs: 4000 });
   if (!health.ok) {
-    return { online: false, checking: false, latency: health.ms, platformCount: null, status: health.statusText, checkedAt: at };
+    return {
+      online: false,
+      checking: false,
+      latency: health.ms,
+      platformCount: null,
+      version: null,
+      status: health.statusText,
+      checkedAt: at,
+    };
   }
   const ready = await callApi('/ready', { timeoutMs: 4000 });
   let platformCount: number | null = null;
+  let version: string | null = null;
   if (ready.ok) {
     try {
-      const parsed = JSON.parse(ready.body) as { platforms?: number };
+      const parsed = JSON.parse(ready.body) as { platforms?: number; version?: string };
       platformCount = typeof parsed.platforms === 'number' ? parsed.platforms : null;
+      version = typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : null;
     } catch {
       platformCount = null;
+      version = null;
     }
   }
   return {
@@ -157,6 +169,7 @@ export async function readBackendState(): Promise<BackendState> {
     checking: false,
     latency: health.ms,
     platformCount,
+    version,
     status: 'ok',
     checkedAt: at,
   };
@@ -260,12 +273,21 @@ export interface StatusEndpoint {
   history: ProbeSample[];
 }
 
+export interface AdminMe {
+  username: string;
+  expiresAt: number;
+  mode: 'preview' | 'full';
+  previewMode: boolean;
+  canUnlock: boolean;
+  previewEnvEnabled?: boolean;
+}
+
 export async function loginAdmin(input: {
   username: string;
   password: string;
   altchaPayload: string;
-}): Promise<{ token: string; username: string; expiresAt: number }> {
-  const data = await fetchJson<{ token: string; username: string; expiresAt: number }>('/admin/login', {
+}): Promise<AdminMe & { token: string }> {
+  const data = await fetchJson<AdminMe & { token: string }>('/admin/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(input),
@@ -294,8 +316,26 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 
 
-export function fetchAdminMe(): Promise<{ username: string; expiresAt: number }> {
-  return fetchJson<{ username: string; expiresAt: number }>('/admin/me');
+export function fetchAdminMe(): Promise<AdminMe> {
+  return fetchJson<AdminMe>('/admin/me');
+}
+
+export async function unlockFullMode(password: string): Promise<AdminMe & { token: string }> {
+  const data = await fetchJson<AdminMe & { token: string }>('/admin/unlock', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  setAdminSession(data.token, data.username);
+  return data;
+}
+
+export async function lockPreviewMode(): Promise<AdminMe & { token: string }> {
+  const data = await fetchJson<AdminMe & { token: string }>('/admin/lock', {
+    method: 'POST',
+  });
+  setAdminSession(data.token, data.username);
+  return data;
 }
 
 export async function logoutAdmin(): Promise<void> {

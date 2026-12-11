@@ -155,4 +155,17 @@ describe('xhs __INITIAL_STATE__ 提取（非法 JSON 处理）', () => {
       expect((e as AppError).code).toBe('UPSTREAM_CHANGED');
     }
   });
+
+  test('视频多清晰度与多编码：按分辨率优先选最高画质作主链，低档位进 variants', () => {
+    const html =
+      '<script>window.__INITIAL_STATE__ = {"note":{"noteDetailMap":{"id2":{"note":{"noteId":"id2","type":"video","video":{"media":{"stream":{"h264":[{"masterUrl":"https://sns-video-bd.xhscdn.com/720.mp4","width":720,"height":1280,"videoBitrate":1000,"qualityType":"HD"}],"h265":[{"masterUrl":"https://sns-video-bd.xhscdn.com/1080.mp4","width":1080,"height":1920,"videoBitrate":2000,"qualityType":"FHD"}]}}},"imageList":[]}}}}}</script>';
+    const r = parseNote(payload(html), input('id2'));
+    const asset = r.assets[0]!;
+    expect(asset.url).toBe('https://sns-video-bd.xhscdn.com/1080.mp4');
+    expect(asset.width).toBe(1080);
+    expect(asset.height).toBe(1920);
+    expect(asset.variants).toHaveLength(1);
+    expect(asset.variants![0]!.url).toBe('https://sns-video-bd.xhscdn.com/720.mp4');
+    expect(asset.variants![0]!.ratio).toBe('HD');
+  });
 });

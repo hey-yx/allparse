@@ -138,7 +138,7 @@ describe('bilibili fetch 成功链路（view + playurl）', () => {
     expect(play.url).toContain('fnver=0');
     expect(play.url).toContain('fourk=1');
     expect(play.url).toContain('try_look=1');
-    expect(play.url).toContain('qn=80');
+    expect(play.url).toContain('qn=127');
   });
 
   test('多 P：逐 P 打 playurl，streams 与 pages 一一对齐', async () => {

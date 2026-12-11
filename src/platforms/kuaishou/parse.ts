@@ -103,15 +103,24 @@ export function parseKuaishou(raw: RawPayload): ParseResult {
     if (!primary) {
       throw new AppError('UPSTREAM_CHANGED', '快手返回数据中无可下载资源');
     }
-    // 最高档作主 URL，其余进 variants（快手 CDN 不校验 Referer/UA）
-    const variants: AssetVariant[] = reps.slice(1).map((r) => ({
-      ratio: r.qualityType ?? `${r.height ?? 0}p`,
-      url: r.url ?? '',
-      size: r.fileSize,
-      width: r.width,
-      height: r.height,
-      watermark: false,
-    }));
+    // 最高档作主 URL，其余不同分辨率进 variants（快手 CDN 不校验 Referer/UA）
+    const seen = new Set<string>();
+    if (best?.width && best?.height) seen.add(`${best.width}x${best.height}`);
+    const variants: AssetVariant[] = [];
+    for (const r of reps.slice(1)) {
+      if (!r.url || r.url === primary) continue;
+      const dim = r.width && r.height ? `${r.width}x${r.height}` : '';
+      if (dim && seen.has(dim)) continue;
+      if (dim) seen.add(dim);
+      variants.push({
+        ratio: r.qualityType ?? `${r.height ?? 0}p`,
+        url: r.url,
+        size: r.fileSize,
+        width: r.width,
+        height: r.height,
+        watermark: false,
+      });
+    }
     assets = [
       {
         type: 'video',

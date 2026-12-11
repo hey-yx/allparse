@@ -7,7 +7,7 @@ const rootPkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), '
   version: string;
 };
 const appVersion = rootPkg.version;
-const appShortVersion = appVersion.split('.').slice(0, 2).join('.');
+const appShortVersion = `v${appVersion}`;
 
 export default defineConfig({
   base: './',

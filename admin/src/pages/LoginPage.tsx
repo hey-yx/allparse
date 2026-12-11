@@ -4,7 +4,7 @@ import 'altcha';
 import 'altcha/i18n';
 import 'altcha/altcha.css';
 import type { AltchaWidgetElement } from 'altcha';
-import { API_BASE, loginAdmin, readBackendState, type BackendState } from '../lib/api';
+import { API_BASE, loginAdmin, readBackendState, type AdminMe, type BackendState } from '../lib/api';
 import { IconEye, IconEyeOff, IconMoon, IconSun } from '../components/Icons';
 
 declare module 'react' {
@@ -23,7 +23,7 @@ export function LoginPage({
   theme,
   onToggleTheme,
 }: {
-  onSuccess: (username: string) => void;
+  onSuccess: (session: AdminMe) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
 }) {
@@ -38,6 +38,7 @@ export function LoginPage({
     checking: true,
     latency: null,
     platformCount: null,
+    version: null,
     status: '检测中',
     checkedAt: null,
   });
@@ -93,7 +94,7 @@ export function LoginPage({
         password,
         altchaPayload,
       });
-      onSuccess(res.username);
+      onSuccess(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : '登录失败');
       setAltchaPayload('');
@@ -125,7 +126,9 @@ export function LoginPage({
               </svg>
             </span>
             <span className="login-aside__name">ALLParse</span>
-            <span className="login-aside__ver mono" title={`v${__APP_VERSION__}`}>{__APP_SHORT_VERSION__}</span>
+            <span className="login-aside__ver mono" title={`v${backend.version ?? __APP_VERSION__}`}>
+              v{backend.version ?? __APP_VERSION__}
+            </span>
           </div>
 
           <div className="login-aside__copy">

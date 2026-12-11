@@ -117,7 +117,7 @@ describe('tiktok fetch 链路（tikwm 中转，注入假 fetch）', () => {
     expect(reqUrl.origin + reqUrl.pathname).toBe(TIKWM_API);
     expect(reqUrl.searchParams.get('url')).toBe(longUrl.href);
     expect(reqUrl.searchParams.get('hd')).toBe('1');
-    expect(call.headers.get('accept')).toBe('application/json');
+    expect(call.headers.get('accept')).toContain('application/json');
     expect(call.proxy).toBe(PROXY);
   });
 

@@ -1,5 +1,5 @@
 import { AppError } from '@/core/errors';
-import type { MediaAsset, MatchResult, ParsedAuthor, ParseResult } from '@/types/platform';
+import type { AssetVariant, MediaAsset, MatchResult, ParsedAuthor, ParseResult } from '@/types/platform';
 import type { RawPayload } from '@/types/platform';
 
 /* ---------- __INITIAL_STATE__ 的最小类型视图（字段路径见 docs/research/02 §1.3） ---------- */
@@ -171,13 +171,52 @@ function bestImageUrl(img: NoteImage): string | undefined {
   return (list.find((i) => i.imageScene === 'WB_DFT') ?? list[0])?.url;
 }
 
+function streamArea(s: VideoStreamItem): number {
+  return (s.width ?? 0) * (s.height ?? 0);
+}
+
 function videoAsset(note: NoteDetail): MediaAsset | null {
   const streams = note.video?.media?.stream;
-  const h264 = streams?.h264 ?? [];
-  const candidates = h264.length > 0 ? h264 : (streams?.h265 ?? []);
-  const best = candidates.find((s) => s.masterUrl);
-  if (!best) return null;
+  const tagged = [
+    ...(streams?.h264 ?? []).map((s) => ({ s, codecRank: 2 })),
+    ...(streams?.h265 ?? []).map((s) => ({ s, codecRank: 1 })),
+    ...(streams?.av1 ?? []).map((s) => ({ s, codecRank: 0 })),
+  ].filter((x) => !!x.s.masterUrl);
+
+  if (tagged.length === 0) return null;
+
+  // 按分辨率像素面积降序 → 同分辨率下 h264 兼容性优先 → 码率降序
+  tagged.sort((a, b) => {
+    const areaDiff = streamArea(b.s) - streamArea(a.s);
+    if (areaDiff !== 0) return areaDiff;
+    if (b.codecRank !== a.codecRank) return b.codecRank - a.codecRank;
+    return (b.s.videoBitrate ?? 0) - (a.s.videoBitrate ?? 0);
+  });
+
+  const best = tagged[0]!.s;
   const backups = (best.backupUrls ?? []).filter((u): u is string => !!u);
+
+  // 其余不同分辨率/编码档位进 variants（按 URL 与分辨率去重）
+  const seenKey = new Set<string>([`${best.width ?? 0}x${best.height ?? 0}`]);
+  const seenUrl = new Set<string>([best.masterUrl!]);
+  const variants: AssetVariant[] = [];
+  for (const { s } of tagged.slice(1)) {
+    const url = s.masterUrl!;
+    const dimKey = `${s.width ?? 0}x${s.height ?? 0}`;
+    if (seenUrl.has(url) || (s.width && s.height && seenKey.has(dimKey))) continue;
+    seenUrl.add(url);
+    if (s.width && s.height) seenKey.add(dimKey);
+    const shortEdge = s.width && s.height ? Math.min(s.width, s.height) : undefined;
+    variants.push({
+      ratio: s.qualityType || (shortEdge ? `${shortEdge}p` : 'alt'),
+      url,
+      size: s.size,
+      width: s.width,
+      height: s.height,
+      watermark: false,
+    });
+  }
+
   return {
     type: 'video',
     url: best.masterUrl!,
@@ -188,6 +227,7 @@ function videoAsset(note: NoteDetail): MediaAsset | null {
     // 图像列表在视频笔记里是封面/首帧
     coverUrl: note.imageList?.[0] ? bestImageUrl(note.imageList[0]!) : undefined,
     backups: backups.length > 0 ? backups : undefined,
+    ...(variants.length > 0 ? { variants } : {}),
   };
 }
 

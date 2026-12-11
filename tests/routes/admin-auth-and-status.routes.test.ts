@@ -4,23 +4,38 @@ import { deriveKey } from 'altcha-lib/algorithms/sha';
 import { createApp } from '@/bootstrap/app';
 import { resetAdminAuthForTests } from '@/services/admin-auth';
 import { resetStatusMonitorForTests } from '@/infra/status-monitor';
+import { settingsStore } from '@/infra/settings';
 
 const app = createApp();
 const prevRequireAdmin = process.env.REQUIRE_ADMIN_AUTH;
 const prevRequireKey = process.env.REQUIRE_API_KEY;
+const prevPreviewMode = process.env.PREVIEW_MODE;
+const prevUnlockPass = process.env.ADMIN_UNLOCK_PASSWORD;
+const prevAppVersion = process.env.APP_VERSION;
 
 beforeEach(() => {
   resetAdminAuthForTests();
   resetStatusMonitorForTests();
+  settingsStore.resetForTests();
   process.env.REQUIRE_ADMIN_AUTH = 'true';
   process.env.REQUIRE_API_KEY = 'true';
+  delete process.env.PREVIEW_MODE;
+  delete process.env.ADMIN_UNLOCK_PASSWORD;
+  delete process.env.APP_VERSION;
 });
 
 afterEach(() => {
+  settingsStore.resetForTests();
   if (prevRequireAdmin === undefined) delete process.env.REQUIRE_ADMIN_AUTH;
   else process.env.REQUIRE_ADMIN_AUTH = prevRequireAdmin;
   if (prevRequireKey === undefined) delete process.env.REQUIRE_API_KEY;
   else process.env.REQUIRE_API_KEY = prevRequireKey;
+  if (prevPreviewMode === undefined) delete process.env.PREVIEW_MODE;
+  else process.env.PREVIEW_MODE = prevPreviewMode;
+  if (prevUnlockPass === undefined) delete process.env.ADMIN_UNLOCK_PASSWORD;
+  else process.env.ADMIN_UNLOCK_PASSWORD = prevUnlockPass;
+  if (prevAppVersion === undefined) delete process.env.APP_VERSION;
+  else process.env.APP_VERSION = prevAppVersion;
 });
 
 async function solveAltchaFromApi(): Promise<string> {
@@ -147,5 +162,123 @@ describe('管理台 ALTCHA 交互认证、安全头与 Gatus 状态拨测', () =
     };
     const parseAuth = body.data.find((ep) => ep.id === 'parse-auth');
     expect(parseAuth?.healthy).toBe(true);
+  });
+
+  test('生产预览模式：禁止写操作并脱敏设置，输入非预览密码可解锁与切回', async () => {
+    process.env.PREVIEW_MODE = 'true';
+    process.env.ADMIN_UNLOCK_PASSWORD = 'super-secret-unlock';
+    settingsStore.update({
+      httpsProxy: 'http://alice:s3cr3t@proxy.local:8080',
+      proxySecret: 'top-secret-proxy-key',
+    });
+
+    const payload = await solveAltchaFromApi();
+    const loginRes = await app.handle(
+      new Request('http://localhost/admin/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-real-ip': '10.8.0.4' },
+        body: JSON.stringify({
+          username: 'admin',
+          password: 'allparse-admin',
+          altchaPayload: payload,
+        }),
+      }),
+    );
+    expect(loginRes.status).toBe(200);
+    const loginBody = (await loginRes.json()) as {
+      data: { token: string; previewMode: boolean; canUnlock: boolean; mode: string };
+    };
+    expect(loginBody.data.previewMode).toBe(true);
+    expect(loginBody.data.canUnlock).toBe(true);
+    expect(loginBody.data.mode).toBe('preview');
+
+    const previewHeaders = { authorization: `Bearer ${loginBody.data.token}` };
+
+    // 预览模式下禁止创建密钥与修改设置
+    const createKeyRes = await app.handle(
+      new Request('http://localhost/admin/keys', {
+        method: 'POST',
+        headers: { ...previewHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'test', scopes: ['parse:read'] }),
+      }),
+    );
+    expect(createKeyRes.status).toBe(403);
+
+    const putSettingsRes = await app.handle(
+      new Request('http://localhost/admin/settings', {
+        method: 'PUT',
+        headers: { ...previewHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify({ requireApiKey: false }),
+      }),
+    );
+    expect(putSettingsRes.status).toBe(403);
+
+    // 预览模式下读取设置应脱敏凭据
+    const getSettingsRes = await app.handle(
+      new Request('http://localhost/admin/settings', { headers: previewHeaders }),
+    );
+    expect(getSettingsRes.status).toBe(200);
+    const maskedBody = (await getSettingsRes.json()) as {
+      data: { settings: { httpsProxy: string; proxySecret: string } };
+    };
+    expect(maskedBody.data.settings.httpsProxy).toBe('http://***@proxy.local:8080');
+    expect(maskedBody.data.settings.proxySecret).toBe('••••••••');
+
+    // 错误密码无法解锁
+    const badUnlock = await app.handle(
+      new Request('http://localhost/admin/unlock', {
+        method: 'POST',
+        headers: { ...previewHeaders, 'content-type': 'application/json', 'x-real-ip': '10.8.0.4' },
+        body: JSON.stringify({ password: 'wrong-password' }),
+      }),
+    );
+    expect(badUnlock.status).toBe(401);
+
+    // 正确密码解锁为完整模式，原预览 token 失效，新 token 可写且可看明文设置
+    const goodUnlock = await app.handle(
+      new Request('http://localhost/admin/unlock', {
+        method: 'POST',
+        headers: { ...previewHeaders, 'content-type': 'application/json', 'x-real-ip': '10.8.0.4' },
+        body: JSON.stringify({ password: 'super-secret-unlock' }),
+      }),
+    );
+    expect(goodUnlock.status).toBe(200);
+    const unlockBody = (await goodUnlock.json()) as {
+      data: { token: string; previewMode: boolean; mode: string };
+    };
+    expect(unlockBody.data.previewMode).toBe(false);
+    expect(unlockBody.data.mode).toBe('full');
+
+    const fullHeaders = { authorization: `Bearer ${unlockBody.data.token}` };
+    const fullSettingsRes = await app.handle(
+      new Request('http://localhost/admin/settings', { headers: fullHeaders }),
+    );
+    expect(fullSettingsRes.status).toBe(200);
+    const fullBody = (await fullSettingsRes.json()) as {
+      data: { settings: { httpsProxy: string; proxySecret: string } };
+    };
+    expect(fullBody.data.settings.httpsProxy).toBe('http://alice:s3cr3t@proxy.local:8080');
+    expect(fullBody.data.settings.proxySecret).toBe('top-secret-proxy-key');
+
+    // 切回预览模式
+    const lockRes = await app.handle(
+      new Request('http://localhost/admin/lock', { method: 'POST', headers: fullHeaders }),
+    );
+    expect(lockRes.status).toBe(200);
+    const lockBody = (await lockRes.json()) as { data: { previewMode: boolean } };
+    expect(lockBody.data.previewMode).toBe(true);
+  });
+
+  test('APP_VERSION 环境变量覆盖 / 与 /ready 版本号', async () => {
+    process.env.APP_VERSION = 'v2.1.0';
+    const rootRes = await app.handle(new Request('http://localhost/'));
+    expect(rootRes.status).toBe(200);
+    const rootBody = (await rootRes.json()) as { version: string };
+    expect(rootBody.version).toBe('2.1.0');
+
+    const readyRes = await app.handle(new Request('http://localhost/ready'));
+    expect(readyRes.status).toBe(200);
+    const readyBody = (await readyRes.json()) as { version: string };
+    expect(readyBody.version).toBe('2.1.0');
   });
 });

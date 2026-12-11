@@ -28,7 +28,13 @@ function formatDateTime(ts: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function KeysPage() {
+export function KeysPage({
+  previewMode = false,
+  onRequestUnlock,
+}: {
+  previewMode?: boolean;
+  onRequestUnlock?: () => void;
+}) {
   const [rows, setRows] = useState<ApiKeyRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -121,11 +127,33 @@ export function KeysPage() {
           <span className="pane-bar__title">
             密钥列表 <span className="mono muted">{rows.length}</span>
           </span>
-          <Button size="sm" onClick={openCreate}>
+          <Button size="sm" onClick={openCreate} disabled={previewMode} title={previewMode ? '预览模式禁止新建密钥' : undefined}>
             <IconPlus size={14} />
             新建密钥
           </Button>
         </div>
+
+        {previewMode && (
+          <div
+            style={{
+              padding: '10px 16px',
+              fontSize: '13px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              background: 'var(--raised)',
+              borderBottom: '1px solid var(--line-weak)',
+            }}
+          >
+            <span className="muted">当前为生产预览模式，禁止新建或吊销 API 密钥。</span>
+            {onRequestUnlock && (
+              <Button variant="outline" size="xs" onClick={onRequestUnlock}>
+                解锁完整模式
+              </Button>
+            )}
+          </div>
+        )}
 
         <div className="table-wrap">
           <table className="data-table keys-table">
@@ -190,7 +218,13 @@ export function KeysPage() {
                     </td>
                     <td className="num">
                       {row.status === 'active' ? (
-                        <Button variant="ghost" size="xs" onClick={() => setRevokeTarget(row)}>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          disabled={previewMode}
+                          title={previewMode ? '预览模式禁止吊销密钥' : undefined}
+                          onClick={() => setRevokeTarget(row)}
+                        >
                           <IconTrash size={13} />
                           吊销
                         </Button>

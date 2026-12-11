@@ -113,10 +113,13 @@ function splitTitle(title: string): { title: string; tags: string[] } {
 function videoAsset(data: TikwmData, nowSec: number): MediaAsset {
   const play = absUrl(str(data.play));
   const hdplay = absUrl(str(data.hdplay));
+  const useHd = !!hdplay;
+  const primaryUrl = useHd ? hdplay : play;
+  const primarySize = useHd ? (data.hd_size ?? data.size) : data.size;
   const variants: AssetVariant[] = [];
-  // 主档 play（无水印 SD）；HD 进 variants；wmplay 如实标 watermark
-  if (hdplay) {
-    variants.push({ ratio: 'hd', url: hdplay, size: data.hd_size, watermark: false });
+  // 主档优先无水印 HD（hdplay）；SD（play）进 variants；wmplay 如实标 watermark
+  if (useHd && play && play !== hdplay) {
+    variants.push({ ratio: 'sd', url: play, size: data.size, watermark: false });
   }
   if (str(data.wmplay)) {
     variants.push({
@@ -126,14 +129,14 @@ function videoAsset(data: TikwmData, nowSec: number): MediaAsset {
       watermark: true,
     });
   }
-  const expiries = [urlExpiry(play, nowSec), ...variants.map((v) => urlExpiry(v.url, nowSec))].filter(
+  const expiries = [urlExpiry(primaryUrl, nowSec), ...variants.map((v) => urlExpiry(v.url, nowSec))].filter(
     (t): t is number => t !== undefined,
   );
   const asset: MediaAsset = {
     type: 'video',
-    url: play,
+    url: primaryUrl,
     durationMs: data.duration && data.duration > 0 ? data.duration * 1000 : undefined,
-    size: data.size,
+    size: primarySize,
     coverUrl: absUrl(str(data.origin_cover)) || absUrl(str(data.cover)) || undefined,
     variants: variants.length > 0 ? variants : undefined,
   };

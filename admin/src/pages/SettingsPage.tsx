@@ -30,7 +30,13 @@ function SourceBadge({ source }: { source: SettingSource }) {
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({
+  previewMode = false,
+  onRequestUnlock,
+}: {
+  previewMode?: boolean;
+  onRequestUnlock?: () => void;
+}) {
   const [snapshot, setSnapshot] = useState<AdminSettingsSnapshot | null>(null);
   const [form, setForm] = useState<AdminSettingsValues | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +60,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, previewMode]);
 
   async function handleSave() {
     if (!form) return;
@@ -131,14 +137,36 @@ export function SettingsPage() {
             </span>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <Button variant="outline" size="sm" onClick={handleResetOverrides} disabled={saving}>
+            <Button variant="outline" size="sm" onClick={handleResetOverrides} disabled={previewMode || saving}>
               恢复环境默认
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={saving}>
+            <Button size="sm" onClick={handleSave} disabled={previewMode || saving}>
               {saving ? '保存中...' : '保存设置'}
             </Button>
           </div>
         </div>
+
+        {previewMode && (
+          <div
+            style={{
+              padding: '10px 16px',
+              fontSize: '13px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              background: 'var(--raised)',
+              borderBottom: '1px solid var(--line-weak)',
+            }}
+          >
+            <span className="muted">当前为生产预览模式：敏感凭据已脱敏，且禁止修改系统设置。</span>
+            {onRequestUnlock && (
+              <Button variant="outline" size="xs" onClick={onRequestUnlock}>
+                解锁完整模式
+              </Button>
+            )}
+          </div>
+        )}
 
         {(error || notice) && (
           <div
@@ -171,6 +199,7 @@ export function SettingsPage() {
               <input
                 className="text-input mono"
                 value={form.httpsProxy}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, httpsProxy: e.target.value })}
                 placeholder="http://user:pass@host:port（留空则直连）"
               />
@@ -184,6 +213,7 @@ export function SettingsPage() {
               <input
                 className="text-input mono"
                 value={form.proxyYoutube}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, proxyYoutube: e.target.value })}
                 placeholder="留空则回退全局 HTTPS_PROXY"
               />
@@ -197,6 +227,7 @@ export function SettingsPage() {
               <input
                 className="text-input mono"
                 value={form.proxyInstagram}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, proxyInstagram: e.target.value })}
                 placeholder="留空则回退全局 HTTPS_PROXY"
               />
@@ -210,6 +241,7 @@ export function SettingsPage() {
               <input
                 className="text-input mono"
                 value={form.proxyTiktok}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, proxyTiktok: e.target.value })}
                 placeholder="留空则回退全局 HTTPS_PROXY"
               />
@@ -223,6 +255,7 @@ export function SettingsPage() {
               <input
                 className="text-input mono"
                 value={form.proxyTwitter}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, proxyTwitter: e.target.value })}
                 placeholder="留空则回退全局 HTTPS_PROXY"
               />
@@ -249,6 +282,7 @@ export function SettingsPage() {
               <input
                 type="checkbox"
                 checked={form.mediaProxyEnabled}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, mediaProxyEnabled: e.target.checked })}
               />
             </label>
@@ -264,6 +298,7 @@ export function SettingsPage() {
                 min={1}
                 max={20}
                 value={form.mediaProxyConcurrency}
+                disabled={previewMode}
                 onChange={(e) =>
                   setForm({
                     ...form,
@@ -282,6 +317,7 @@ export function SettingsPage() {
                 className="text-input mono"
                 type="password"
                 value={form.proxySecret}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, proxySecret: e.target.value })}
                 placeholder="留空则每次启动自动生成随机密钥"
               />
@@ -298,6 +334,7 @@ export function SettingsPage() {
               <input
                 type="checkbox"
                 checked={form.requireApiKey}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, requireApiKey: e.target.checked })}
               />
             </label>
@@ -313,6 +350,7 @@ export function SettingsPage() {
               <input
                 type="checkbox"
                 checked={form.browserFallback}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, browserFallback: e.target.checked })}
               />
             </label>
@@ -325,6 +363,7 @@ export function SettingsPage() {
               <input
                 className="text-input mono"
                 value={form.igGraphqlDocId}
+                disabled={previewMode}
                 onChange={(e) => setForm({ ...form, igGraphqlDocId: e.target.value })}
                 placeholder="留空则走纯 HTTP embed 兜底"
               />

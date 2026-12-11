@@ -18,7 +18,7 @@ function playUrlParams(bvid: string, cid: string): URLSearchParams {
   return new URLSearchParams({
     bvid,
     cid,
-    qn: '80',
+    qn: '127',
     fnval: '4048',
     fnver: '0',
     fourk: '1',

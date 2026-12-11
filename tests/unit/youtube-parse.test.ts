@@ -14,7 +14,7 @@ function payload(player: unknown, client = 'ANDROID_VR'): RawPayload {
 }
 
 describe('youtube parseYoutube（真实 player 响应 fixture 回归）', () => {
-  test('进度性合并档优先：itag 18 单 URL 直出，DASH 音轨与档位照给', () => {
+  test('最高画质优先：2160p DASH 主档 + 伴音轨，360p 合并档进 variants', () => {
     const r = parseYoutube(payload(merged), { id: 'dQw4w9WgXcQ' });
     expect(r.platform).toBe('youtube');
     expect(r.id).toBe('dQw4w9WgXcQ');
@@ -28,17 +28,17 @@ describe('youtube parseYoutube（真实 player 响应 fixture 回归）', () => 
 
     const asset = r.assets[0]!;
     expect(asset.type).toBe('video');
-    expect(asset.url).toContain('itag=18');
-    expect(asset.width).toBe(640);
-    expect(asset.height).toBe(360);
+    expect(asset.url).toContain('itag=401');
+    expect(asset.width).toBe(3840);
+    expect(asset.height).toBe(2160);
     expect(asset.durationMs).toBe(213_000);
     expect(asset.coverUrl).toContain('ytimg.com');
-    // DASH 伴音轨（mp4a 优先）与主 URL 分开给，供高清档位合成
+    // DASH 伴音轨（mp4a 优先）与主 URL 分开给
     expect(asset.audioUrl).toContain('itag=140');
-    // 主档位（360p）不重复进 variants；2160p mp4 档位压顶
-    expect(asset.variants!.map((v) => v.ratio)).not.toContain('360p');
-    expect(asset.variants![0]!.ratio).toBe('2160p');
-    expect(asset.variants![0]!.url).toContain('itag=401');
+    // 主档位（2160p）不重复进 variants；360p 合并档保留在 variants 中
+    expect(asset.variants!.map((v) => v.ratio)).not.toContain('2160p');
+    const v360 = asset.variants!.find((v) => v.ratio === '360p');
+    expect(v360?.url).toContain('itag=18');
     expect(asset.variants!.every((v) => v.watermark === false)).toBe(true);
     // 时效双源取最早：expire=1893456000 与 fetchedAt+21540
     expect(asset.expiresAt).toBe(FETCHED_AT + 21_540);

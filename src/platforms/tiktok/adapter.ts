@@ -26,7 +26,7 @@ export const tiktokAdapter: PlatformAdapter = {
   platform: 'tiktok',
   description: 'TikTok：tikwm 公开接口（无水印直链/图集/音乐），出站走代理，直链不绑 IP',
   hosts: ['tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com'],
-  capabilities: { http: true, browser: false, tlsImpersonation: false, kinds: ['video', 'album'] },
+  capabilities: { http: true, browser: false, tlsImpersonation: true, kinds: ['video', 'album'] },
 
   match(url: URL): MatchResult | null {
     const isShort = SHORT_HOSTS.includes(url.hostname);
@@ -52,6 +52,7 @@ export const tiktokAdapter: PlatformAdapter = {
       headers: { accept: '*/*' },
       signal: ctx.signal,
       proxy: ctx.proxyUrl,
+      impersonate: 'chrome',
     });
     await res.body?.cancel();
     const loc = res.headers.get('location');
@@ -66,13 +67,25 @@ export const tiktokAdapter: PlatformAdapter = {
     const qs = new URLSearchParams({ url: url.href, hd: '1' });
     const res = await proxiedFetch(`${TIKWM_API}?${qs}`, {
       method: 'GET',
-      headers: { accept: 'application/json' },
+      headers: {
+        accept: 'application/json, text/plain, */*',
+        'user-agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        referer: 'https://www.tikwm.com/',
+      },
       signal: ctx.signal,
       proxy: ctx.proxyUrl,
+      impersonate: 'chrome',
     });
     const text = await res.text();
     if (res.status === 429) {
       throw new AppError('RATE_LIMITED', 'tikwm 限流，请稍后再试', { videoId: input.id });
+    }
+    if (res.status === 403) {
+      throw new AppError('RISK_CONTROL', 'tikwm 拒绝请求（HTTP 403，可能触发风控或 Cloudflare 拦截）', {
+        videoId: input.id,
+        body: text.slice(0, 120),
+      });
     }
     if (res.status !== 200) {
       throw new AppError('UPSTREAM_ERROR', `tikwm HTTP ${res.status}`, {

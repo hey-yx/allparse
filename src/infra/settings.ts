@@ -324,3 +324,38 @@ class SettingsStore {
 }
 
 export const settingsStore = new SettingsStore();
+
+function maskProxyUrlList(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .split(',')
+    .map((part) => part.trim().replace(/(https?:\/\/)[^/@\s]+@/gi, '$1***@'))
+    .join(', ');
+}
+
+/** 预览模式下脱敏代理凭据与密钥字段，避免只读访客读取敏感凭据 */
+export function maskSettingsForPreview(snapshot: SettingsSnapshot): SettingsSnapshot {
+  const maskSecret = (val: string) => (val ? '••••••••' : '');
+  return {
+    ...snapshot,
+    settings: {
+      ...snapshot.settings,
+      httpsProxy: maskProxyUrlList(snapshot.settings.httpsProxy),
+      proxyYoutube: maskProxyUrlList(snapshot.settings.proxyYoutube),
+      proxyInstagram: maskProxyUrlList(snapshot.settings.proxyInstagram),
+      proxyTiktok: maskProxyUrlList(snapshot.settings.proxyTiktok),
+      proxyTwitter: maskProxyUrlList(snapshot.settings.proxyTwitter),
+      proxySecret: maskSecret(snapshot.settings.proxySecret),
+      douyinUifid: maskSecret(snapshot.settings.douyinUifid),
+      douyinTtwid: maskSecret(snapshot.settings.douyinTtwid),
+    },
+    envDefaults: {
+      ...snapshot.envDefaults,
+      httpsProxy: maskProxyUrlList(snapshot.envDefaults.httpsProxy),
+      proxyYoutube: maskProxyUrlList(snapshot.envDefaults.proxyYoutube),
+      proxyInstagram: maskProxyUrlList(snapshot.envDefaults.proxyInstagram),
+      proxyTiktok: maskProxyUrlList(snapshot.envDefaults.proxyTiktok),
+      proxyTwitter: maskProxyUrlList(snapshot.envDefaults.proxyTwitter),
+    },
+  };
+}

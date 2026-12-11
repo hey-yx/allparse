@@ -60,6 +60,16 @@ const SYNC_TARGETS: SyncTarget[] = [
     extract: (c) => c.match(/<span>v([^<]+)<\/span>/)?.[1] ?? null,
     replace: (c, v) => c.replace(/<span>v[^<]+<\/span>/, `<span>v${v}</span>`),
   },
+  {
+    file: 'Dockerfile',
+    extract: (c) => c.match(/^ARG APP_VERSION=([^\s]+)/m)?.[1] ?? null,
+    replace: (c, v) => c.replace(/^ARG APP_VERSION=[^\s]+/m, `ARG APP_VERSION=${v}`),
+  },
+  {
+    file: 'docker-compose.yml',
+    extract: (c) => c.match(/\$\{APP_VERSION:-([^}]+)\}/)?.[1] ?? null,
+    replace: (c, v) => c.replace(/\$\{APP_VERSION:-[^}]+\}/g, `\${APP_VERSION:-${v}}`),
+  },
 ];
 
 function checkSync(expectedTag?: string): void {

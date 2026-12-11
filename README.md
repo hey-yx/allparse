@@ -130,6 +130,8 @@ docker compose up -d --build
 |---|---|---|
 | `PORT` | `7777` | 服务监听端口 |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `allparse-admin` | 管理台登录账号与密码（生产部署请务必修改） |
+| `PREVIEW_MODE` | `false` | 生产预览模式（`true` 时管理台默认只读并脱敏敏感设置，禁止创建/吊销密钥与改配置） |
+| `ADMIN_UNLOCK_PASSWORD` | 未配置 | 非预览模式解锁密码（开启 `PREVIEW_MODE` 后输入此密码可解锁完整管理权限） |
 | `REQUIRE_API_KEY` | 运行时开启 | 是否强制 `/parse` 校验 API Key（设 `false` 可关闭） |
 | `BROWSER_FALLBACK` | `on` | 浏览器兜底总开关；设 `off` 仅走纯 HTTP，可节省 400-600 MB 内存 |
 | `PROXY_SECRET` | 未配置 | `/media` 中转签名密钥；未配置时 `/media` 返回 `501` |

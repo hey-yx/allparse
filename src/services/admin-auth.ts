@@ -24,6 +24,27 @@ function configuredPassword(): string {
   return (process.env.ADMIN_PASSWORD ?? '').trim() || 'allparse-admin';
 }
 
+function configuredUnlockPassword(): string {
+  return (process.env.ADMIN_UNLOCK_PASSWORD ?? '').trim();
+}
+
+export function isPreviewModeEnabled(): boolean {
+  const env = (process.env.PREVIEW_MODE ?? '').trim().toLowerCase();
+  return env === 'true' || env === '1' || env === 'on';
+}
+
+export function isUnlockConfigured(): boolean {
+  return configuredUnlockPassword().length > 0;
+}
+
+export type AdminSessionMode = 'preview' | 'full';
+
+export interface AdminSession {
+  username: string;
+  expiresAt: number;
+  mode: AdminSessionMode;
+}
+
 function sha256(val: string): Buffer {
   return createHash('sha256').update(val).digest();
 }
@@ -114,10 +135,37 @@ function checkAndRecordLoginRate(ip: string, failed: boolean): void {
   }
 }
 
+function signSession(username: string, mode: AdminSessionMode): {
+  token: string;
+  username: string;
+  expiresAt: number;
+  mode: AdminSessionMode;
+} {
+  const now = Date.now();
+  const expiresAt = now + SESSION_TTL_MS;
+  const payload = Buffer.from(
+    JSON.stringify({ sub: username, mode, iat: now, exp: expiresAt }),
+  ).toString('base64url');
+  const sig = createHmac('sha256', sessionSecret()).update(payload).digest('base64url');
+  return {
+    token: `${payload}.${sig}`,
+    username,
+    expiresAt,
+    mode,
+  };
+}
+
 export async function loginAdmin(
   input: { username: string; password: string; altchaPayload: string },
   ip: string,
-): Promise<{ token: string; username: string; expiresAt: number }> {
+): Promise<{
+  token: string;
+  username: string;
+  expiresAt: number;
+  mode: AdminSessionMode;
+  previewMode: boolean;
+  canUnlock: boolean;
+}> {
   cleanupExpired();
   checkAndRecordLoginRate(ip, false);
 
@@ -135,16 +183,69 @@ export async function loginAdmin(
     throw new AppError('API_KEY_INVALID', '账号或密码错误');
   }
 
-  const now = Date.now();
-  const expiresAt = now + SESSION_TTL_MS;
-  const payload = Buffer.from(
-    JSON.stringify({ sub: configuredUsername(), iat: now, exp: expiresAt }),
-  ).toString('base64url');
-  const sig = createHmac('sha256', sessionSecret()).update(payload).digest('base64url');
+  const mode: AdminSessionMode = isPreviewModeEnabled() ? 'preview' : 'full';
+  const session = signSession(configuredUsername(), mode);
   return {
-    token: `${payload}.${sig}`,
-    username: configuredUsername(),
-    expiresAt,
+    ...session,
+    previewMode: mode === 'preview',
+    canUnlock: isUnlockConfigured(),
+  };
+}
+
+export function unlockFullMode(
+  current: AdminSession,
+  password: string,
+  ip: string,
+  currentToken: string | null,
+): {
+  token: string;
+  username: string;
+  expiresAt: number;
+  mode: AdminSessionMode;
+  previewMode: boolean;
+  canUnlock: boolean;
+} {
+  cleanupExpired();
+  checkAndRecordLoginRate(ip, false);
+
+  const unlockPass = configuredUnlockPassword();
+  if (!unlockPass) {
+    throw new AppError('API_KEY_FORBIDDEN', '服务端未配置 ADMIN_UNLOCK_PASSWORD，无法解锁完整模式');
+  }
+  if (!safeEqualText(password, unlockPass)) {
+    checkAndRecordLoginRate(ip, true);
+    throw new AppError('API_KEY_INVALID', '非预览模式密码错误');
+  }
+
+  revokeAdminToken(currentToken);
+  const session = signSession(current.username, 'full');
+  return {
+    ...session,
+    previewMode: false,
+    canUnlock: true,
+  };
+}
+
+export function lockPreviewMode(
+  current: AdminSession,
+  currentToken: string | null,
+): {
+  token: string;
+  username: string;
+  expiresAt: number;
+  mode: AdminSessionMode;
+  previewMode: boolean;
+  canUnlock: boolean;
+} {
+  if (!isPreviewModeEnabled()) {
+    throw new AppError('API_KEY_FORBIDDEN', '当前未启用预览模式');
+  }
+  revokeAdminToken(currentToken);
+  const session = signSession(current.username, 'preview');
+  return {
+    ...session,
+    previewMode: true,
+    canUnlock: isUnlockConfigured(),
   };
 }
 
@@ -159,7 +260,7 @@ export function extractAdminToken(request: Request): string | null {
   return null;
 }
 
-export function verifyAdminToken(token: string | null): { username: string; expiresAt: number } {
+export function verifyAdminToken(token: string | null): AdminSession {
   cleanupExpired();
   if (!token) {
     throw new AppError('API_KEY_REQUIRED', '请先登录管理台');
@@ -176,16 +277,26 @@ export function verifyAdminToken(token: string | null): { username: string; expi
   if (!safeEqualText(sig, expectedSig)) {
     throw new AppError('API_KEY_INVALID', '会话签名无效，请重新登录');
   }
-  let parsed: { sub?: string; exp?: number };
+  let parsed: { sub?: string; exp?: number; mode?: string };
   try {
-    parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { sub?: string; exp?: number };
+    parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sub?: string;
+      exp?: number;
+      mode?: string;
+    };
   } catch {
     throw new AppError('API_KEY_INVALID', '会话载荷损坏，请重新登录');
   }
   if (!parsed.sub || !parsed.exp || parsed.exp <= Date.now()) {
     throw new AppError('API_KEY_INVALID', '会话已过期，请重新登录');
   }
-  return { username: parsed.sub, expiresAt: parsed.exp };
+  const mode: AdminSessionMode =
+    parsed.mode === 'preview' || parsed.mode === 'full'
+      ? parsed.mode
+      : isPreviewModeEnabled()
+        ? 'preview'
+        : 'full';
+  return { username: parsed.sub, expiresAt: parsed.exp, mode };
 }
 
 export function revokeAdminToken(token: string | null): void {

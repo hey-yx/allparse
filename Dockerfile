@@ -24,6 +24,9 @@ FROM alpine:3.22
 # apk 走国内镜像（dl-cdn 实测 14KB/s，构建 --build-arg ALPINE_MIRROR= 可换回官方源）
 ARG ALPINE_MIRROR=mirrors.aliyun.com
 ARG WITH_CHROMIUM=false
+ARG APP_VERSION=1.0.0
+LABEL org.opencontainers.image.title="allparse" \
+      org.opencontainers.image.version="${APP_VERSION}"
 RUN sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories \
  && apk add --no-cache ca-certificates tini libstdc++ libgcc \
  && if [ "$WITH_CHROMIUM" = "true" ]; then \
@@ -46,6 +49,7 @@ RUN sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories \
     ; fi \
  && addgroup -S app && adduser -S -G app -u 10001 app
 ENV NODE_ENV=production \
+    APP_VERSION=${APP_VERSION} \
     PORT=7777 \
     HOME=/home/app \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium

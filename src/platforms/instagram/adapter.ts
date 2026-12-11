@@ -34,6 +34,7 @@ async function fetchCsrfToken(ctx: FetchCtx): Promise<string> {
       redirect: 'manual',
       proxy: ctx.proxyUrl,
       signal: ctx.signal,
+      impersonate: 'chrome',
     });
   } catch (e) {
     // 网络层瞬态失败（ECONNRESET 等）归一成 UPSTREAM_ERROR：parse.service 的瞬态重试才接得住
@@ -84,6 +85,7 @@ async function fetchViaEmbedHttp(input: MatchResult, url: URL, ctx: FetchCtx): P
     },
     proxy: ctx.proxyUrl,
     signal: ctx.signal,
+    impersonate: 'chrome',
   });
   if (res.status === 429) {
     await res.body?.cancel();
@@ -126,6 +128,7 @@ export async function fetchViaGraphql(input: MatchResult, ctx: FetchCtx): Promis
       }),
       proxy: ctx.proxyUrl,
       signal: ctx.signal,
+      impersonate: 'chrome',
     });
   } catch (e) {
     throw new AppError('UPSTREAM_ERROR', 'Instagram GraphQL 网络失败（瞬态重试）', {
@@ -172,7 +175,7 @@ export const instagramAdapter: PlatformAdapter = {
   platform: 'instagram',
   description: 'Instagram：匿名 GraphQL 主通道 + 纯 HTTP embed 兜底（免登录免浏览器），Reels/Post/IGTV 直链',
   hosts: ['instagram.com', 'instagr.am'],
-  capabilities: { http: true, browser: false, tlsImpersonation: false, kinds: ['video', 'album'] },
+  capabilities: { http: true, browser: false, tlsImpersonation: true, kinds: ['video', 'album'] },
 
   match(url: URL): MatchResult | null {
     if (!hostMatches(url.hostname, 'instagram.com') && !hostMatches(url.hostname, 'instagr.am')) {

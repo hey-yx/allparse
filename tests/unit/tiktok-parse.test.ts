@@ -12,7 +12,7 @@ function payload(body: unknown): RawPayload {
 }
 
 describe('tiktok parseTiktok（真实 tikwm 响应 fixture 回归）', () => {
-  test('视频：play 主档（无水印）+ hd/wm 变体 + 音乐 + 直链时效', () => {
+  test('视频：hdplay 主档（无水印高清）+ sd/wm 变体 + 音乐 + 直链时效', () => {
     const r = parseTiktok(payload(videoFixture), { id: '7665075736742530317' });
     expect(r.platform).toBe('tiktok');
     expect(r.id).toBe('7665075736742530317');
@@ -25,21 +25,21 @@ describe('tiktok parseTiktok（真实 tikwm 响应 fixture 回归）', () => {
 
     const asset = r.assets[0]!;
     expect(asset.type).toBe('video');
-    expect(asset.url).toContain('v16m.tiktokcdn-us.com');
+    expect(asset.url).toContain('tiktokcdn-us.com');
     expect(asset.durationMs).toBe(25_000);
-    expect(asset.size).toBe(3_356_735);
+    expect(asset.size).toBe(3_054_949);
     expect(asset.coverUrl).toContain('tiktokcdn-us.com');
     expect(asset.audioUrl).toContain('ies-music.tiktokcdn-us.com');
-    // 变体：hd 无水印 + wm 带水印（实测 wmplay 下载为 MP4，mark 字段如实标）
+    // 变体：sd 无水印 + wm 带水印（实测 wmplay 下载为 MP4，mark 字段如实标）
     const ratios = asset.variants!.map((v) => v.ratio);
-    expect(ratios).toContain('hd');
+    expect(ratios).toContain('sd');
     expect(ratios).toContain('watermarked');
     const wm = asset.variants!.find((v) => v.ratio === 'watermarked')!;
     expect(wm.watermark).toBe(true);
     expect(wm.size).toBe(3_152_325);
-    const hd = asset.variants!.find((v) => v.ratio === 'hd')!;
-    expect(hd.watermark).toBe(false);
-    expect(hd.size).toBe(3_054_949);
+    const sd = asset.variants!.find((v) => v.ratio === 'sd')!;
+    expect(sd.watermark).toBe(false);
+    expect(sd.size).toBe(3_356_735);
     // 直链时效：fixture path hex 段 6adf3694 = 1793013396 = fetchedAt+21624（未来 6h）→ 如实读出
     expect(asset.expiresAt).toBe(1_793_013_396);
     expect(r.expiresAt).toBe(1_793_013_396);

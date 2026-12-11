@@ -20,7 +20,7 @@ import { mediaRoutes } from '@/routes/media.routes';
 import { opsRoutes } from '@/routes/ops.routes';
 import { adminRoutes } from '@/routes/admin.routes';
 import { bindStatusRunner } from '@/infra/status-monitor';
-import pkg from '../../package.json';
+import { getAppVersion } from '@/core/version';
 
 export function createApp() {
   // 注册平台（加平台 = 加目录 + 这里一行）
@@ -73,6 +73,10 @@ export function createApp() {
         set.status = 400;
         return fail('INVALID_URL', '请求参数不合法');
       }
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+        set.status = 504;
+        return fail('UPSTREAM_TIMEOUT', '上游请求超时，请稍后重试');
+      }
       // 未知异常：不吞栈，打日志并返回 INTERNAL
       requestLogger(request).error({ err: error }, 'unhandled error');
       set.status = 500;
@@ -80,7 +84,7 @@ export function createApp() {
     })
     .get('/', () => ({
       name: 'allparse',
-      version: pkg.version,
+      version: getAppVersion(),
       platforms: listAdapters().map((a) => a.platform),
     }))
     .use(parseRoutes)

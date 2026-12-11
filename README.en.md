@@ -130,6 +130,8 @@ All settings use environment variables; see [`.env.example`](.env.example) for t
 |---|---|---|
 | `PORT` | `7777` | HTTP listen port |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `allparse-admin` | Admin console credentials (change in production) |
+| `PREVIEW_MODE` | `false` | Production preview mode (`true` makes admin console read-only and masks sensitive settings) |
+| `ADMIN_UNLOCK_PASSWORD` | unset | Password to unlock full admin mode from preview mode |
 | `REQUIRE_API_KEY` | on in runtime | Enforce API Key on `/parse` (set `false` to disable) |
 | `BROWSER_FALLBACK` | `on` | Browser fallback switch; `off` forces pure HTTP everywhere (saves 400-600 MB RAM) |
 | `PROXY_SECRET` | unset | Signing secret for `/media` relay; unset returns `501` |

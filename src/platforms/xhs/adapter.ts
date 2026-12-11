@@ -1,4 +1,5 @@
 import { AppError } from '@/core/errors';
+import { proxiedFetch } from '@/core/fetch-proxy';
 import { recordChannelDowngrade } from '@/infra/metrics';
 import { recordHttpRiskControl, shouldSkipHttp } from '@/infra/channel-policy';
 import type { FetchCtx, MatchResult, PlatformAdapter, RawPayload } from '@/types/platform';
@@ -25,9 +26,9 @@ const BROWSER_TIMEOUT_MS = 12_000;
 /** 登录墙重试上限：换连接重试 1 次（调研 §4.2），连续 2 次 → 浏览器兜底 */
 const LOGINWALL_RETRIES = 1;
 
-/** fetch 注入点：离线单测换假通道（真通道 = Bun 原生 fetch，零依赖零二进制） */
+/** fetch 注入点：离线单测换假通道（真通道 = proxiedFetch + Chrome TLS 指纹伪装） */
 export type XhsFetchClient = (url: string, init: RequestInit) => Promise<Response>;
-let client: XhsFetchClient = (url, init) => fetch(url, init);
+let client: XhsFetchClient = (url, init) => proxiedFetch(url, { ...init, impersonate: 'chrome' });
 export function setXhsClientForTests(next: XhsFetchClient): void {
   client = next;
 }
@@ -143,7 +144,7 @@ export const xhsAdapter: PlatformAdapter = {
   capabilities: {
     http: true,
     browser: true,
-    tlsImpersonation: false,
+    tlsImpersonation: true,
     kinds: ['video', 'album'],
   },
 

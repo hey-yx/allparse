@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@umami/react-zen';
 import { ApiPage } from './pages/ApiPage';
 import { KeysPage } from './pages/KeysPage';
 import { LoginPage } from './pages/LoginPage';
@@ -10,9 +19,12 @@ import { TestBenchPage } from './pages/TestBenchPage';
 import {
   fetchAdminMe,
   getAdminUsername,
+  lockPreviewMode,
   logoutAdmin,
   readBackendState,
   setUnauthorizedHandler,
+  unlockFullMode,
+  type AdminMe,
   type BackendState,
 } from './lib/api';
 import {
@@ -83,11 +95,17 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(readTheme);
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [adminUser, setAdminUser] = useState<string>(getAdminUsername);
+  const [session, setSession] = useState<AdminMe | null>(null);
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [unlockLoading, setUnlockLoading] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
   const [backend, setBackend] = useState<BackendState>({
     online: false,
     checking: true,
     latency: null,
     platformCount: null,
+    version: null,
     status: '检测中',
     checkedAt: null,
   });
@@ -95,6 +113,7 @@ export default function App() {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setAuthed(false);
+      setSession(null);
     });
     return () => setUnauthorizedHandler(null);
   }, []);
@@ -106,10 +125,12 @@ export default function App() {
       .then((me) => {
         if (!active) return;
         setAdminUser(me.username);
+        setSession(me);
         setAuthed(true);
       })
       .catch(() => {
         if (!active) return;
+        setSession(null);
         setAuthed(false);
       });
     return () => {
@@ -148,7 +169,43 @@ export default function App() {
 
   async function handleLogout() {
     await logoutAdmin();
+    setSession(null);
     setAuthed(false);
+  }
+
+  function openUnlockDialog() {
+    setUnlockPassword('');
+    setUnlockError('');
+    setUnlockOpen(true);
+  }
+
+  async function handleUnlockSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!unlockPassword) {
+      setUnlockError('请输入非预览模式密码');
+      return;
+    }
+    setUnlockLoading(true);
+    setUnlockError('');
+    try {
+      const next = await unlockFullMode(unlockPassword);
+      setSession(next);
+      setUnlockOpen(false);
+      setUnlockPassword('');
+    } catch (err) {
+      setUnlockError(err instanceof Error ? err.message : '解锁失败');
+    } finally {
+      setUnlockLoading(false);
+    }
+  }
+
+  async function handleLockBack() {
+    try {
+      const next = await lockPreviewMode();
+      setSession(next);
+    } catch {
+      // ignore
+    }
   }
 
   if (authed === null) {
@@ -164,8 +221,9 @@ export default function App() {
       <LoginPage
         theme={theme}
         onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        onSuccess={(username) => {
-          setAdminUser(username);
+        onSuccess={(nextSession) => {
+          setAdminUser(nextSession.username);
+          setSession(nextSession);
           setAuthed(true);
           void refreshBackend();
         }}
@@ -173,13 +231,19 @@ export default function App() {
     );
   }
 
+  const displayVersion = backend.version ?? __APP_VERSION__;
+  const versionTitle =
+    backend.version && backend.version !== __APP_VERSION__
+      ? `后端 v${backend.version} · 前端构建 v${__APP_VERSION__}`
+      : `v${displayVersion}`;
+
   return (
     <div className="shell">
       <aside className="rail">
         <button className="rail__brand" onClick={() => navigate('overview')} aria-label="回到解析工作台">
           <BrandMark />
           <span className="rail__name">ALLParse</span>
-          <span className="rail__ver mono" title={`v${__APP_VERSION__}`}>{__APP_SHORT_VERSION__}</span>
+          <span className="rail__ver mono" title={versionTitle}>v{displayVersion}</span>
         </button>
 
         <nav className="rail__nav" aria-label="主导航">
@@ -266,16 +330,103 @@ export default function App() {
           </div>
         </header>
 
+        {(session?.previewMode || session?.previewEnvEnabled) && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '8px 14px',
+              borderRadius: 'var(--radius-card)',
+              border: '1px solid var(--line-weak)',
+              background: 'var(--sheet)',
+              fontSize: '12.5px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+              <span className={`dot ${session.previewMode ? '' : 'dot--ok'}`} style={session.previewMode ? { background: 'var(--warning)' } : undefined} aria-hidden />
+              <span className="muted">
+                {session.previewMode
+                  ? '生产预览模式 · 仅可查看，禁止修改 API 密钥与系统设置'
+                  : '已解锁完整管理模式 · 当前可执行密钥签发与系统配置'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+              {session.previewMode ? (
+                session.canUnlock ? (
+                  <Button variant="outline" size="xs" onClick={openUnlockDialog}>
+                    解锁完整模式
+                  </Button>
+                ) : (
+                  <span className="mono muted" style={{ fontSize: '11px' }}>只读</span>
+                )
+              ) : (
+                <Button variant="ghost" size="xs" onClick={() => void handleLockBack()}>
+                  切回预览模式
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
         <main className="stage__body">
           {page === 'overview' && <OverviewPage onRefresh={() => void refreshBackend()} />}
           {page === 'metrics' && <MetricsPage />}
           {page === 'status' && <StatusPage />}
           {page === 'api' && <ApiPage />}
-          {page === 'keys' && <KeysPage />}
+          {page === 'keys' && (
+            <KeysPage
+              previewMode={Boolean(session?.previewMode)}
+              onRequestUnlock={session?.canUnlock ? openUnlockDialog : undefined}
+            />
+          )}
           {page === 'bench' && <TestBenchPage />}
-        {page === 'settings' && <SettingsPage />}
+          {page === 'settings' && (
+            <SettingsPage
+              previewMode={Boolean(session?.previewMode)}
+              onRequestUnlock={session?.canUnlock ? openUnlockDialog : undefined}
+            />
+          )}
         </main>
       </div>
+
+      <Dialog open={unlockOpen} onOpenChange={setUnlockOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>解锁完整管理模式</DialogTitle>
+            <DialogDescription>
+              输入服务端配置的非预览模式密码（ADMIN_UNLOCK_PASSWORD），解锁后可创建/吊销 API 密钥并修改系统设置。
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUnlockSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
+            <label className="field">
+              <span className="field__label">非预览模式密码</span>
+              <input
+                className="text-input mono"
+                type="password"
+                autoFocus
+                value={unlockPassword}
+                onChange={(e) => setUnlockPassword(e.target.value)}
+                placeholder="输入解锁密码"
+              />
+            </label>
+            {unlockError && (
+              <div className="is-error" style={{ fontSize: '13px' }}>
+                {unlockError}
+              </div>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" onClick={() => setUnlockOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" size="sm" disabled={unlockLoading}>
+                {unlockLoading ? '验证中...' : '确认解锁'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <nav className="mobile-tabs" aria-label="移动端导航">
         {PAGES.map((item) => {
