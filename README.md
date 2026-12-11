@@ -29,22 +29,24 @@ ALLParse 是一个面向 9 个主流内容平台的无水印解析服务与可�
 - 演示账号与密码：`admin` / `allparse-admin`
 
 > [!TIP]
-> `/parse` 接口默认开启 API Key 鉴权（未携带 Key 返回 `401 API_KEY_REQUIRED`）。可登录管理台在「API 密钥」页签发密钥（`ak_live_...`，勾选 `parse:read` 权限）后调用，或直接在「测试台」输入分享链接体验。
+> 在线演示站已开启**生产预览模式**（仅限只读查看，禁止修改密钥与系统设置；持有解锁密码可切换为完整管理模式）。如需测试解析效果，可直接在「测试台」输入分享链接体验。
 
 ## 后台管理
 
-内置 React 管理台（`admin/`），开箱即用，支持 Altcha 人机验证登录与亮/暗色主题切换：
+内置 React 管理台（`admin/`），开箱即用，支持 Altcha 人机验证登录、亮/暗色主题切换与生产预览只读保护：
 
 <p align="center"><img src="assets/ui-workbench.png" alt="解析工作台" width="32.5%" /><img src="assets/ui-metrics.png" alt="运行指标" width="32.5%" /><img src="assets/ui-status.png" alt="服务状态" width="32.5%" /></p>
 
 | 模块 | 核心能力 |
 |---|---|
 | 解析工作台 | 实时查看最近解析任务，按状态筛选异常记录，展示解析通道与耗时，支持一键复制原链接 |
-| 运行指标 | 24 小时 / 7 天请求量、缓存命中率与各平台调用分布可视化图表 |
+| 运行指标 | 24 小时 / 7 天 / 30 天请求量、缓存命中率、成功请求 P95 延迟与各平台调用分布 |
 | 服务状态 | 内置端点可用性拨测，记录最近 30 次健康检查心跳与响应延迟 |
 | API 密钥 | 签发与吊销 `ak_live_...` 密钥，按 `parse:read`、`media:proxy` 分配细粒度权限并统计用量 |
 | 测试台 | 粘贴分享链接在线试跑，直接预览无水印视频/图集直链与完整 JSON 响应 |
 | 接口文档 | 内置完整接口参数、错误码说明与在线调试能力 |
+| 系统设置 | 可视化热更新海外出站代理池、`/media` 流式中转、API Key 鉴权、浏览器兜底与 `IG_GRAPHQL_DOC_ID` |
+| 预览与解锁 | 开启 `PREVIEW_MODE=true` 后默认只读并脱敏敏感凭据；输入 `ADMIN_UNLOCK_PASSWORD` 可在当前会话解锁完整管理权限 |
 
 ## 支持平台
 
@@ -53,11 +55,11 @@ ALLParse 是一个面向 9 个主流内容平台的无水印解析服务与可�
 | 抖音 | 三级降级：零签名接口 → 纯 HTTP 签名 → 浏览器兜底 | 视频、图集、实况照片 | 四档清晰度（540p / 720p / 1080p / 原片，原片可达 4K） |
 | 小红书 | 纯 HTTP 主通道，风控时自动降级浏览器 | 笔记视频、图集原图 | 视频优先 h264 master 流 |
 | 快手 | 纯 HTTP（短链展开 + 分享页数据） | 视频、图集 | 零 Cookie，最高档为主链 |
-| B 站 | 纯 HTTP（view + playurl） | 多 P 视频、DASH 音视频 | 匿名可取 360P 至 1080P（4K/HDR 需登录态）；直链须带 Referer，配 `PROXY_SECRET` 后自动改走 `/media` 中转 |
+| B 站 | 纯 HTTP（view + playurl） | 多 P 视频、DASH 音视频 | 匿名可取 360P 至 1080P（4K/HDR 需登录态）；直链须带 Referer，默认自动改走 `/media` 流式中转 |
 | 微博 | 纯 HTTP（匿名接口 + 直链换算） | 视频、图集 | 多档服务端清晰度 |
 | X / Twitter | 纯 HTTP（公开 syndication 接口） | 视频、GIF、图集 | 免签名，含 mp4 多码率与 HLS |
-| YouTube | 纯 API（innertube 自动切端） | 视频、Shorts（144p 至 4K） | 直链绑解析出口 IP，需经 `/media` 中转 |
-| Instagram | 匿名 GraphQL | Reels、Post、IGTV、图集 | 需配置 `IG_GRAPHQL_DOC_ID` |
+| YouTube | 纯 API（innertube 自动切端） | 视频、Shorts（144p 至 4K） | 直链绑解析出口 IP，自动经 `/media` 中转 |
+| Instagram | 匿名 GraphQL + 纯 HTTP `embed` 兜底 | Reels、Post、IGTV、图集 | 免配 `IG_GRAPHQL_DOC_ID` 也可直接走 `embed` 解析公开作品 |
 | TikTok | 纯 HTTP 公开接口 | 无水印视频、图集、音乐 | 提供标准与高清双档 |
 
 解析结果中的 `via` 字段会如实标注本次使用的通道（`http`、`http-l2` 或 `browser`）。国内平台默认直连，海外平台可按需配置出站代理。
@@ -134,7 +136,7 @@ docker compose up -d --build
 | `ADMIN_UNLOCK_PASSWORD` | 未配置 | 非预览模式解锁密码（开启 `PREVIEW_MODE` 后输入此密码可解锁完整管理权限） |
 | `REQUIRE_API_KEY` | 运行时开启 | 是否强制 `/parse` 校验 API Key（设 `false` 可关闭） |
 | `BROWSER_FALLBACK` | `on` | 浏览器兜底总开关；设 `off` 仅走纯 HTTP，可节省 400-600 MB 内存 |
-| `PROXY_SECRET` | 未配置 | `/media` 中转签名密钥；未配置时 `/media` 返回 `501` |
+| `PROXY_SECRET` | 启动自动生成 | `/media` 中转签名密钥；免配即生效，固定配置可避免重启后旧中转链接失效（设 `MEDIA_PROXY=off` 可关闭） |
 | `IG_GRAPHQL_DOC_ID` | 未配置 | Instagram 匿名 GraphQL 的 `doc_id` |
 | `PROXY_<PLATFORM>` / `HTTPS_PROXY` | 未配置 | 海外平台出站代理（如 `PROXY_YOUTUBE`），支持逗号分隔多出口池（遇限流/风控自动冷却轮换），国内平台直连不受影响 |
 

@@ -29,22 +29,24 @@ ALLParse is a watermark-free media parsing API and visual admin console supporti
 - Demo Credentials: `admin` / `allparse-admin`
 
 > [!TIP]
-> `/parse` enforces API Key authentication by default (requests without a key return `401 API_KEY_REQUIRED`). Log in to the admin console to issue a key (`ak_live_...` with `parse:read` scope) under **API 密钥**, or test share links directly in **测试台**.
+> The live demo runs in **Production Preview Mode** (read-only; key issuance and system settings edits are disabled unless unlocked with the unlock password). You can test share links directly in **测试台**.
 
 ## Admin Console
 
-Built-in React admin console (`admin/`), ready out of the box with Altcha challenge login and light/dark theme switching:
+Built-in React admin console (`admin/`), ready out of the box with Altcha challenge login, light/dark theme switching, and production preview protection:
 
 <p align="center"><img src="assets/ui-workbench.png" alt="Parse Workbench" width="32.5%" /><img src="assets/ui-metrics.png" alt="Metrics" width="32.5%" /><img src="assets/ui-status.png" alt="Service Status" width="32.5%" /></p>
 
 | Panel | Capabilities |
 |---|---|
 | Parse Workbench | Live queue of recent parse tasks, error filtering, channel/latency inspection, and one-click link copy |
-| Metrics | 24h / 7d request volume, cache hit rate, and per-platform distribution charts |
+| Metrics | 24h / 7d / 30d request volume, cache hit rate, successful-parse P95 latency, and per-platform breakdown |
 | Service Status | Built-in endpoint probing tracking the last 30 health checks and response latencies |
 | API Keys | Issue and revoke `ak_live_...` keys with `parse:read` / `media:proxy` scopes and usage tracking |
 | Test Bench | Paste a share link to run live parses and preview direct media links alongside the full JSON response |
 | API Docs | Built-in endpoint reference, error code guide, and interactive request testing |
+| System Settings | Hot-reload outbound proxy pool, `/media` relay, API Key enforcement, browser fallback, and `IG_GRAPHQL_DOC_ID` |
+| Preview & Unlock | `PREVIEW_MODE=true` enforces read-only mode and masks secrets; enter `ADMIN_UNLOCK_PASSWORD` to unlock full access for the active session |
 
 ## Platforms
 
@@ -53,11 +55,11 @@ Built-in React admin console (`admin/`), ready out of the box with Altcha challe
 | Douyin | Three-tier downgrade: signature-free API → pure HTTP signed → browser fallback | Video, photo albums, live photos | Four quality tiers (540p / 720p / 1080p / original, original can reach 4K) |
 | Xiaohongshu (RedNote) | Pure HTTP primary; automatic browser fallback on risk control | Note videos, original album images | Video prefers h264 master stream |
 | Kuaishou | Pure HTTP (short-link expansion + share-page data) | Video, photo albums | Zero cookies; top tier as primary URL |
-| Bilibili | Pure HTTP (view + playurl) | Multi-part videos, DASH audio/video | 360P to 1080P anonymously (4K/HDR needs login); direct links require a `Referer`, so with `PROXY_SECRET` set they are rewritten to the `/media` relay |
+| Bilibili | Pure HTTP (view + playurl) | Multi-part videos, DASH audio/video | 360P to 1080P anonymously (4K/HDR needs login); direct links require a `Referer` and are automatically routed via `/media` relay |
 | Weibo | Pure HTTP (anonymous API + video URL conversion) | Video, photo albums | Multiple server-provided resolutions |
 | X / Twitter | Pure HTTP (public syndication endpoint) | Video, GIF, photo albums | Signature-free; mp4 bitrates + HLS fallback |
-| YouTube | Pure API (innertube with automatic client fallback) | Video, Shorts (144p to 4K) | Direct links are IP-bound; use `/media` relay |
-| Instagram | Anonymous GraphQL | Reels, Post, IGTV, photo albums | Requires `IG_GRAPHQL_DOC_ID` |
+| YouTube | Pure API (innertube with automatic client fallback) | Video, Shorts (144p to 4K) | Direct links are IP-bound and routed via `/media` relay |
+| Instagram | Anonymous GraphQL + pure HTTP `embed` fallback | Reels, Post, IGTV, photo albums | Works out of the box via `embed` even without `IG_GRAPHQL_DOC_ID` |
 | TikTok | Pure HTTP public API | Watermark-free video, albums, music | Standard and HD tiers |
 
 Every response's `via` field reports the channel used (`http`, `http-l2`, or `browser`). Domestic platforms connect directly; overseas platforms can use an outbound proxy.
@@ -134,7 +136,7 @@ All settings use environment variables; see [`.env.example`](.env.example) for t
 | `ADMIN_UNLOCK_PASSWORD` | unset | Password to unlock full admin mode from preview mode |
 | `REQUIRE_API_KEY` | on in runtime | Enforce API Key on `/parse` (set `false` to disable) |
 | `BROWSER_FALLBACK` | `on` | Browser fallback switch; `off` forces pure HTTP everywhere (saves 400-600 MB RAM) |
-| `PROXY_SECRET` | unset | Signing secret for `/media` relay; unset returns `501` |
+| `PROXY_SECRET` | auto-generated | Signing secret for `/media` relay; works out of the box without config, or set a fixed secret to persist relay URLs across restarts (`MEDIA_PROXY=off` disables) |
 | `IG_GRAPHQL_DOC_ID` | unset | Instagram anonymous GraphQL `doc_id` |
 | `PROXY_<PLATFORM>` / `HTTPS_PROXY` | unset | Outbound proxy for overseas platforms (e.g. `PROXY_YOUTUBE`); supports comma-separated proxy pool with auto-cooldown rotation on rate-limit/risk-control; domestic platforms stay direct |
 
