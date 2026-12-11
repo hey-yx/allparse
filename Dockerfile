@@ -25,7 +25,7 @@ FROM alpine:3.22
 ARG ALPINE_MIRROR=mirrors.aliyun.com
 ARG WITH_CHROMIUM=false
 RUN sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories \
- && apk add --no-cache ca-certificates tini \
+ && apk add --no-cache ca-certificates tini libstdc++ libgcc \
  && if [ "$WITH_CHROMIUM" = "true" ]; then \
       apk add --no-cache chromium \
       && rm -rf \
