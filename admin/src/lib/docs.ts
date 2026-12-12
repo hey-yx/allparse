@@ -205,7 +205,7 @@ export const ENDPOINTS: Endpoint[] = [
     description: '返回服务名称、版本与已注册平台列表。',
     auth: '无',
     params: [],
-    response: `{"name":"allparse","version":"${__APP_VERSION__}","platforms":["douyin","kuaishou",...]}`,
+    response: `{"name":"ALLParse","version":"${__APP_VERSION__}","platforms":["douyin","kuaishou",...]}`,
     errors: [],
     probe: { type: 'get' },
   },

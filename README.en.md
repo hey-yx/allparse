@@ -29,7 +29,7 @@ ALLParse is a watermark-free media parsing API and visual admin console supporti
 - Demo Credentials: `admin` / `allparse-admin`
 
 > [!TIP]
-> The live demo runs in **Production Preview Mode** (read-only; key issuance and system settings edits are disabled unless unlocked with the unlock password). You can test share links directly in **测试台**.
+> The live demo runs in **Production Preview Mode** (read-only; key issuance and system settings edits are disabled unless unlocked with the unlock password). You can test share links directly in **Test Bench**.
 
 ## Admin Console
 
@@ -39,27 +39,27 @@ Built-in React admin console (`admin/`), ready out of the box with Altcha challe
 
 | Panel | Capabilities |
 |---|---|
-| Parse Workbench | Live queue of recent parse tasks, error filtering, channel/latency inspection, and one-click link copy |
-| Metrics | 24h / 7d / 30d request volume, cache hit rate, successful-parse P95 latency, and per-platform breakdown |
-| Service Status | Built-in endpoint probing tracking the last 30 health checks and response latencies |
-| API Keys | Issue and revoke `ak_live_...` keys with `parse:read` / `media:proxy` scopes and usage tracking |
-| Test Bench | Paste a share link to run live parses and preview direct media links alongside the full JSON response |
-| API Docs | Built-in endpoint reference, error code guide, and interactive request testing |
-| System Settings | Hot-reload outbound proxy pool, `/media` relay, API Key enforcement, browser fallback, and `IG_GRAPHQL_DOC_ID` |
-| Preview & Unlock | `PREVIEW_MODE=true` enforces read-only mode and masks secrets; enter `ADMIN_UNLOCK_PASSWORD` to unlock full access for the active session |
+| Parse Workbench | Recent parse tasks, error filtering, channel/latency details, and one-click link copy |
+| Metrics | 24h / 7d / 30d request volume, cache hit rate, P95 latency, and platform breakdown |
+| Service Status | Built-in endpoint probing tracking the last 30 health checks and latencies |
+| API Keys | Issue and revoke `ak_live_...` keys with `parse:read` / `media:proxy` scopes |
+| Test Bench | Paste a share link to run live parses and preview watermark-free media + JSON |
+| API Docs | Built-in endpoint reference, error code guide, and interactive testing |
+| System Settings | Hot-reload proxy pool, `/media` relay, API Key enforcement, browser fallback, and `IG_GRAPHQL_DOC_ID` |
+| Preview & Unlock | `PREVIEW_MODE=true` enforces read-only masked mode; enter `ADMIN_UNLOCK_PASSWORD` to unlock |
 
 ## Platforms
 
 | Platform | Channel | Content | Notes |
 |---|---|---|---|
-| Douyin | Three-tier downgrade: signature-free API → pure HTTP signed → browser fallback | Video, photo albums, live photos | Four quality tiers (540p / 720p / 1080p / original, original can reach 4K) |
-| Xiaohongshu (RedNote) | Pure HTTP primary; automatic browser fallback on risk control | Note videos, original album images | Video prefers h264 master stream |
-| Kuaishou | Pure HTTP (short-link expansion + share-page data) | Video, photo albums | Zero cookies; top tier as primary URL |
-| Bilibili | Pure HTTP (view + playurl) | Multi-part videos, DASH audio/video | 360P to 1080P anonymously (4K/HDR needs login); direct links require a `Referer` and are automatically routed via `/media` relay |
+| Douyin | Three-tier downgrade: signature-free API → HTTP signed → browser | Video, photo albums, live photos | Four quality tiers (540p / 720p / 1080p / original up to 4K) |
+| Xiaohongshu (RedNote) | Pure HTTP primary; browser fallback on risk control | Note videos, original album images | Video prefers h264 master stream |
+| Kuaishou | Pure HTTP (short-link expansion + share-page data) | Video, photo albums | Zero cookies; top quality as primary URL |
+| Bilibili | Pure HTTP (view + playurl) | Multi-part videos, DASH audio/video | 360P–1080P anonymously; direct links require `Referer` and route via `/media` |
 | Weibo | Pure HTTP (anonymous API + video URL conversion) | Video, photo albums | Multiple server-provided resolutions |
 | X / Twitter | Pure HTTP (public syndication endpoint) | Video, GIF, photo albums | Signature-free; mp4 bitrates + HLS fallback |
-| YouTube | Pure API (innertube with automatic client fallback) | Video, Shorts (144p to 4K) | Direct links are IP-bound and routed via `/media` relay |
-| Instagram | Anonymous GraphQL + pure HTTP `embed` fallback | Reels, Post, IGTV, photo albums | Works out of the box via `embed` even without `IG_GRAPHQL_DOC_ID` |
+| YouTube | Pure API (innertube with automatic client fallback) | Video, Shorts (144p–4K) | Direct links are IP-bound and routed via `/media` relay |
+| Instagram | Anonymous GraphQL + pure HTTP `embed` fallback | Reels, Post, IGTV, photo albums | Works out of the box via `embed` without `IG_GRAPHQL_DOC_ID` |
 | TikTok | Pure HTTP public API | Watermark-free video, albums, music | Standard and HD tiers |
 
 Every response's `via` field reports the channel used (`http`, `http-l2`, or `browser`). Domestic platforms connect directly; overseas platforms can use an outbound proxy.
@@ -71,8 +71,8 @@ Every response's `via` field reports the channel used (`http`, `http-l2`, or `br
 Prerequisites: [Bun](https://bun.sh) 1.2+.
 
 ```bash
-git clone https://github.com/hey-yx/allparse.git
-cd allparse
+git clone https://github.com/hey-yx/ALLParse.git
+cd ALLParse
 cp .env.example .env                 # optional; built-in defaults work out of the box
 bun install
 bun dev                              # start backend (default port 7777)
@@ -117,7 +117,7 @@ All responses use a unified JSON envelope:
 | Endpoint | Purpose | Notes |
 |---|---|---|
 | `POST /parse` / `GET /parse?url=` | Main parse endpoint | Expands short links, caches up to 30 min, rate-limited to 30 req/min per IP |
-| `GET /media?u=&exp=&sig=` | Optional streaming relay | Requires `PROXY_SECRET`; relays IP-bound YouTube links or forces download filenames |
+| `GET /media?u=&exp=&sig=` | Optional streaming relay | Enabled automatically (set `PROXY_SECRET` to persist across restarts); relays IP/Referer-bound links |
 | `GET /health` / `GET /ready` | Liveness & readiness probes | For container health checks and load balancers |
 | `GET /platforms` | Platform registry | Lists registered platforms, domains, and capabilities |
 | `GET /metrics` | Prometheus metrics | Exposes parse counts, latency, cache hits, downgrades, and breaker state |
@@ -136,9 +136,9 @@ All settings use environment variables; see [`.env.example`](.env.example) for t
 | `ADMIN_UNLOCK_PASSWORD` | unset | Password to unlock full admin mode from preview mode |
 | `REQUIRE_API_KEY` | on in runtime | Enforce API Key on `/parse` (set `false` to disable) |
 | `BROWSER_FALLBACK` | `on` | Browser fallback switch; `off` forces pure HTTP everywhere (saves 400-600 MB RAM) |
-| `PROXY_SECRET` | auto-generated | Signing secret for `/media` relay; works out of the box without config, or set a fixed secret to persist relay URLs across restarts (`MEDIA_PROXY=off` disables) |
+| `PROXY_SECRET` | auto-generated | Signing secret for `/media` relay; set a fixed value to persist relay URLs across restarts (`MEDIA_PROXY=off` disables) |
 | `IG_GRAPHQL_DOC_ID` | unset | Instagram anonymous GraphQL `doc_id` |
-| `PROXY_<PLATFORM>` / `HTTPS_PROXY` | unset | Outbound proxy for overseas platforms (e.g. `PROXY_YOUTUBE`); supports comma-separated proxy pool with auto-cooldown rotation on rate-limit/risk-control; domestic platforms stay direct |
+| `PROXY_<PLATFORM>` / `HTTPS_PROXY` | unset | Outbound proxy for overseas platforms (e.g. `PROXY_YOUTUBE`), supports comma-separated pool rotation; domestic platforms stay direct |
 
 ## Development & Docs
 

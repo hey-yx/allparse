@@ -25,7 +25,7 @@ FROM alpine:3.22
 ARG ALPINE_MIRROR=mirrors.aliyun.com
 ARG WITH_CHROMIUM=false
 ARG APP_VERSION=1.0.2
-LABEL org.opencontainers.image.title="allparse" \
+LABEL org.opencontainers.image.title="ALLParse" \
       org.opencontainers.image.version="${APP_VERSION}"
 RUN sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories \
  && apk add --no-cache ca-certificates tini libstdc++ libgcc \

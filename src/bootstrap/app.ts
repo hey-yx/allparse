@@ -83,7 +83,7 @@ export function createApp() {
       return fail('INTERNAL', error instanceof Error ? error.message : '内部错误');
     })
     .get('/', () => ({
-      name: 'allparse',
+      name: 'ALLParse',
       version: getAppVersion(),
       platforms: listAdapters().map((a) => a.platform),
     }))

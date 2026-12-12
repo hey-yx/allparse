@@ -13,7 +13,7 @@ if (!existsSync(resolve(process.cwd(), '.env')) && !process.env.ADMIN_PASSWORD) 
 
 const app = createApp();
 app.listen(PORT, () => {
-  logger.info({ port: PORT }, 'allparse listening');
+  logger.info({ port: PORT }, 'ALLParse listening');
 });
 
 // 优雅关闭

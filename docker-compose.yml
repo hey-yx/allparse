@@ -1,5 +1,5 @@
 # 用法:
-#   docker compose up -d --build      # 启动 allparse 服务（服务状态监控已内置到管理台「服务状态」面板）
+#   docker compose up -d --build      # 启动 ALLParse 服务（服务状态监控已内置到管理台「服务状态」面板）
 # 端口默认 7777，想改就 export APP_PORT=7778。
 
 services:

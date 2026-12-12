@@ -39,27 +39,27 @@ ALLParse 是一个面向 9 个主流内容平台的无水印解析服务与可�
 
 | 模块 | 核心能力 |
 |---|---|
-| 解析工作台 | 实时查看最近解析任务，按状态筛选异常记录，展示解析通道与耗时，支持一键复制原链接 |
-| 运行指标 | 24 小时 / 7 天 / 30 天请求量、缓存命中率、成功请求 P95 延迟与各平台调用分布 |
-| 服务状态 | 内置端点可用性拨测，记录最近 30 次健康检查心跳与响应延迟 |
-| API 密钥 | 签发与吊销 `ak_live_...` 密钥，按 `parse:read`、`media:proxy` 分配细粒度权限并统计用量 |
-| 测试台 | 粘贴分享链接在线试跑，直接预览无水印视频/图集直链与完整 JSON 响应 |
-| 接口文档 | 内置完整接口参数、错误码说明与在线调试能力 |
-| 系统设置 | 可视化热更新海外出站代理池、`/media` 流式中转、API Key 鉴权、浏览器兜底与 `IG_GRAPHQL_DOC_ID` |
-| 预览与解锁 | 开启 `PREVIEW_MODE=true` 后默认只读并脱敏敏感凭据；输入 `ADMIN_UNLOCK_PASSWORD` 可在当前会话解锁完整管理权限 |
+| 解析工作台 | 查看最近解析记录、筛选异常任务、通道与耗时详情、一键复制原链 |
+| 运行指标 | 24h / 7d / 30d 请求量、缓存命中率、P95 延迟与平台分布 |
+| 服务状态 | 内置端点可用性拨测，记录最近 30 次心跳与延迟 |
+| API 密钥 | 签发与吊销 `ak_live_...` 密钥，按 `parse:read` / `media:proxy` 控制权限 |
+| 测试台 | 粘贴分享链接在线试跑，预览无水印媒体与完整 JSON |
+| 接口文档 | 内置完整参数、错误码说明与在线调试 |
+| 系统设置 | 热更新代理池、`/media` 中转、API Key 鉴权、浏览器兜底与 `IG_GRAPHQL_DOC_ID` |
+| 预览与解锁 | `PREVIEW_MODE=true` 默认只读脱敏；输入 `ADMIN_UNLOCK_PASSWORD` 解锁完整权限 |
 
 ## 支持平台
 
 | 平台 | 解析通道 | 支持内容 | 说明 |
 |---|---|---|---|
-| 抖音 | 三级降级：零签名接口 → 纯 HTTP 签名 → 浏览器兜底 | 视频、图集、实况照片 | 四档清晰度（540p / 720p / 1080p / 原片，原片可达 4K） |
-| 小红书 | 纯 HTTP 主通道，风控时自动降级浏览器 | 笔记视频、图集原图 | 视频优先 h264 master 流 |
-| 快手 | 纯 HTTP（短链展开 + 分享页数据） | 视频、图集 | 零 Cookie，最高档为主链 |
-| B 站 | 纯 HTTP（view + playurl） | 多 P 视频、DASH 音视频 | 匿名可取 360P 至 1080P（4K/HDR 需登录态）；直链须带 Referer，默认自动改走 `/media` 流式中转 |
-| 微博 | 纯 HTTP（匿名接口 + 直链换算） | 视频、图集 | 多档服务端清晰度 |
+| 抖音 | 三级降级：零签名接口 → HTTP 签名 → 浏览器 | 视频、图集、实况照片 | 四档清晰度（540p / 720p / 1080p / 原片可达 4K） |
+| 小红书 | 纯 HTTP 主通道，风控自动降级浏览器 | 笔记视频、图集原图 | 视频优先 h264 master 流 |
+| 快手 | 纯 HTTP（短链展开 + 分享页数据） | 视频、图集 | 零 Cookie，默认取最高画质为主链 |
+| B 站 | 纯 HTTP（view + playurl） | 多 P 视频、DASH 音视频 | 匿名最高 1080P；直链需 Referer，默认走 `/media` 中转 |
+| 微博 | 纯 HTTP（匿名接口 + 直链换算） | 视频、图集 | 支持多档服务端清晰度 |
 | X / Twitter | 纯 HTTP（公开 syndication 接口） | 视频、GIF、图集 | 免签名，含 mp4 多码率与 HLS |
-| YouTube | 纯 API（innertube 自动切端） | 视频、Shorts（144p 至 4K） | 直链绑解析出口 IP，自动经 `/media` 中转 |
-| Instagram | 匿名 GraphQL + 纯 HTTP `embed` 兜底 | Reels、Post、IGTV、图集 | 免配 `IG_GRAPHQL_DOC_ID` 也可直接走 `embed` 解析公开作品 |
+| YouTube | 纯 API（innertube 自动切端） | 视频、Shorts（144p–4K） | 直链绑定出口 IP，自动经 `/media` 中转 |
+| Instagram | 匿名 GraphQL + 纯 HTTP `embed` 兜底 | Reels、Post、IGTV、图集 | 免配 `IG_GRAPHQL_DOC_ID` 也可解析公开作品 |
 | TikTok | 纯 HTTP 公开接口 | 无水印视频、图集、音乐 | 提供标准与高清双档 |
 
 解析结果中的 `via` 字段会如实标注本次使用的通道（`http`、`http-l2` 或 `browser`）。国内平台默认直连，海外平台可按需配置出站代理。
@@ -71,8 +71,8 @@ ALLParse 是一个面向 9 个主流内容平台的无水印解析服务与可�
 前置条件：安装 [Bun](https://bun.sh) 1.2+。
 
 ```bash
-git clone https://github.com/hey-yx/allparse.git
-cd allparse
+git clone https://github.com/hey-yx/ALLParse.git
+cd ALLParse
 cp .env.example .env                 # 可选；不复制也会使用内置默认配置直接启动
 bun install
 bun dev                              # 启动后端（默认端口 7777）
@@ -117,7 +117,7 @@ docker compose up -d --build
 | 端点 | 用途 | 说明 |
 |---|---|---|
 | `POST /parse` / `GET /parse?url=` | 链接解析主接口 | 自动展开短链并缓存结果（最长 30 分钟），默认按 IP 限流 30 次/分钟 |
-| `GET /media?u=&exp=&sig=` | 可选流式中转 | 需配置 `PROXY_SECRET` 启用；用于 YouTube 绑 IP 直链中转或强制下载文件名 |
+| `GET /media?u=&exp=&sig=` | 可选流式中转 | 默认自动启用（可配 `PROXY_SECRET` 固定密钥）；用于中转绑 IP/Referer 的直链或指定下载文件名 |
 | `GET /health` / `GET /ready` | 存活与就绪探针 | 供容器健康检查与负载均衡探测使用 |
 | `GET /platforms` | 平台能力清单 | 返回已注册平台名称、支持域名与能力声明 |
 | `GET /metrics` | Prometheus 指标 | 输出解析次数、耗时、缓存命中、通道降级与熔断状态 |
@@ -136,9 +136,9 @@ docker compose up -d --build
 | `ADMIN_UNLOCK_PASSWORD` | 未配置 | 非预览模式解锁密码（开启 `PREVIEW_MODE` 后输入此密码可解锁完整管理权限） |
 | `REQUIRE_API_KEY` | 运行时开启 | 是否强制 `/parse` 校验 API Key（设 `false` 可关闭） |
 | `BROWSER_FALLBACK` | `on` | 浏览器兜底总开关；设 `off` 仅走纯 HTTP，可节省 400-600 MB 内存 |
-| `PROXY_SECRET` | 启动自动生成 | `/media` 中转签名密钥；免配即生效，固定配置可避免重启后旧中转链接失效（设 `MEDIA_PROXY=off` 可关闭） |
+| `PROXY_SECRET` | 启动自动生成 | `/media` 签名密钥；固定配置可避免重启后旧中转链接失效（`MEDIA_PROXY=off` 关闭） |
 | `IG_GRAPHQL_DOC_ID` | 未配置 | Instagram 匿名 GraphQL 的 `doc_id` |
-| `PROXY_<PLATFORM>` / `HTTPS_PROXY` | 未配置 | 海外平台出站代理（如 `PROXY_YOUTUBE`），支持逗号分隔多出口池（遇限流/风控自动冷却轮换），国内平台直连不受影响 |
+| `PROXY_<PLATFORM>` / `HTTPS_PROXY` | 未配置 | 海外平台出站代理（如 `PROXY_YOUTUBE`），支持逗号分隔多出口池轮换；国内平台始终直连 |
 
 ## 本地开发与文档
 

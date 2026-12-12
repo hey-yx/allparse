@@ -1,4 +1,4 @@
-# Gatus 配置：监控 allparse
+# Gatus 配置：监控 ALLParse
 #
 # 挂载方式见 docker-compose.yml：整个 gatus/ 目录挂到容器的 /config，
 # 这样编辑器保存（换 inode）也能被热加载，改完不用重启容器。
@@ -16,7 +16,7 @@ storage:
   path: /data/data.db
 
 ui:
-  title: allparse · 服务状态
+  title: ALLParse · 服务状态
   header: 各接口与依赖实时可用性
 
 endpoints:
